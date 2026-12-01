@@ -1,0 +1,110 @@
+// Dates local store.
+
+function dtFakeStorage() {
+  return {
+    data: {},
+    getItem(k) { return k in this.data ? this.data[k] : null; },
+    setItem(k, v) { this.data[k] = String(v); }
+  };
+}
+
+test("dates store: missing key gives an empty list without error", () => {
+  const store = createDatesStore(dtFakeStorage());
+  assertEqual(store.loadPlans(), { items: [], error: false });
+  assertEqual(store.loadIdeas(), { items: [], error: false });
+  assertEqual(store.loadDeletedIds("plan"), []);
+});
+
+test("dates store: round trip keeps syncState", () => {
+  const storage = dtFakeStorage();
+  const store = createDatesStore(storage);
+  const plans = [{ id: "plan-1", title: "A", syncState: "pending" }];
+  const ideas = [{ id: "idea-1", source: "own" }, { id: "seed-001", source: "seed", favorite: true }];
+  assertTrue(store.savePlans(plans), "save plans");
+  assertTrue(store.saveIdeas(ideas), "save ideas");
+  assertEqual(store.loadPlans(), { items: plans, error: false });
+  assertEqual(store.loadIdeas(), { items: ideas, error: false });
+  assertTrue("journey_date_plans_v1" in storage.data, "plans key");
+  assertTrue("journey_date_ideas_v1" in storage.data, "ideas key");
+});
+
+test("dates store: entries without an id are filtered", () => {
+  const storage = dtFakeStorage();
+  storage.data.journey_date_plans_v1 = JSON.stringify([{ id: "a" }, { title: "no id" }, null, 5, { id: "" }, [1]]);
+  assertEqual(createDatesStore(storage).loadPlans(), { items: [{ id: "a" }], error: false });
+});
+
+test("dates store: a non-array gives error true", () => {
+  const storage = dtFakeStorage();
+  storage.data.journey_date_ideas_v1 = JSON.stringify({ id: "a" });
+  assertEqual(createDatesStore(storage).loadIdeas(), { items: [], error: true });
+});
+
+test("dates store: corrupt JSON is backed up on the next save, once", () => {
+  const storage = dtFakeStorage();
+  storage.data.journey_date_plans_v1 = "{not json";
+  const store = createDatesStore(storage);
+  assertEqual(store.loadPlans(), { items: [], error: true });
+  assertTrue(!("journey_date_plans_v1_unreadable" in storage.data), "no backup before save");
+  assertTrue(store.savePlans([{ id: "n1" }]), "save");
+  assertEqual(storage.data.journey_date_plans_v1_unreadable, "{not json");
+  assertEqual(store.loadPlans().items, [{ id: "n1" }]);
+  storage.data.journey_date_plans_v1 = "[broken";
+  assertEqual(store.loadPlans().error, true);
+  assertTrue(store.savePlans([{ id: "n2" }]), "second save");
+  assertEqual(storage.data.journey_date_plans_v1_unreadable, "{not json");
+});
+
+test("dates store: a throwing setItem returns false", () => {
+  const storage = dtFakeStorage();
+  storage.setItem = () => { throw new Error("quota"); };
+  const store = createDatesStore(storage);
+  assertEqual(store.savePlans([{ id: "a" }]), false);
+  assertEqual(store.saveIdeas([{ id: "a" }]), false);
+  assertEqual(store.saveDeletedIds("plan", ["a"]), false);
+});
+
+test("dates store: deleted ids round trip and dedupe", () => {
+  const storage = dtFakeStorage();
+  const store = createDatesStore(storage);
+  assertTrue(store.saveDeletedIds("plan", ["a", "b", "a"]), "save plan ids");
+  assertTrue(store.saveDeletedIds("idea", ["x"]), "save idea ids");
+  assertEqual(store.loadDeletedIds("plan"), ["a", "b"]);
+  assertEqual(store.loadDeletedIds("idea"), ["x"]);
+  assertTrue("journey_deleted_date_plan_ids" in storage.data, "plan key");
+  assertTrue("journey_deleted_date_idea_ids" in storage.data, "idea key");
+});
+
+test("dates store: corrupt deleted ids are backed up on the next save", () => {
+  const storage = dtFakeStorage();
+  storage.data.journey_deleted_date_plan_ids = '["plan-1",';
+  const store = createDatesStore(storage);
+  assertEqual(store.loadDeletedIds("plan"), []);
+  assertTrue(!("journey_deleted_date_plan_ids_unreadable" in storage.data), "no backup before save");
+  assertTrue(store.saveDeletedIds("plan", ["plan-2"]), "save");
+  assertEqual(storage.data.journey_deleted_date_plan_ids_unreadable, '["plan-1",');
+  assertEqual(store.loadDeletedIds("plan"), ["plan-2"]);
+});
+
+test("dates store: a non-array deleted ids value is backed up on the next save", () => {
+  const storage = dtFakeStorage();
+  storage.data.journey_deleted_date_idea_ids = '{"a":1}';
+  const store = createDatesStore(storage);
+  assertEqual(store.loadDeletedIds("idea"), []);
+  assertTrue(store.saveDeletedIds("idea", ["x"]), "save");
+  assertEqual(storage.data.journey_deleted_date_idea_ids_unreadable, '{"a":1}');
+  assertEqual(store.loadDeletedIds("idea"), ["x"]);
+});
+
+test("dates store: null storage works in memory", () => {
+  const store = createDatesStore(null);
+  assertTrue(store.savePlans([{ id: "a" }]), "save");
+  assertEqual(store.loadPlans().items, [{ id: "a" }]);
+});
+
+test("dates store: a storage that throws on access falls back to memory", () => {
+  const broken = { getItem() { throw new Error("denied"); }, setItem() { throw new Error("denied"); } };
+  const store = createDatesStore(broken);
+  assertTrue(store.saveIdeas([{ id: "a" }]), "save");
+  assertEqual(store.loadIdeas().items, [{ id: "a" }]);
+});

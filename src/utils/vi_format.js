@@ -68,10 +68,31 @@
     return formatDateVi(date);
   }
 
+  const WEEKDAYS_SHORT = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
+  const WEEKDAYS_LONG = ["Chủ nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];
+
+  /** @param {Date|string} value @returns {string} "CN" | "T2" ... "T7" */
+  function formatWeekdayShort(value) {
+    return WEEKDAYS_SHORT[toDate(value).getDay()];
+  }
+
+  /** @param {Date|string} value @returns {string} "Chủ nhật" | "Thứ Hai" ... "Thứ Bảy" */
+  function formatWeekdayLong(value) {
+    return WEEKDAYS_LONG[toDate(value).getDay()];
+  }
+
+  /** @param {Date|string} value @returns {string} e.g. "Th 12" */
+  function formatMonthShort(value) {
+    return "Th " + (toDate(value).getMonth() + 1);
+  }
+
   root.formatTime24 = formatTime24;
   root.formatDateVi = formatDateVi;
   root.formatDayMonth = formatDayMonth;
   root.formatMonthLabel = formatMonthLabel;
   root.formatDistanceVi = formatDistanceVi;
   root.formatDaySeparator = formatDaySeparator;
+  root.formatWeekdayShort = formatWeekdayShort;
+  root.formatWeekdayLong = formatWeekdayLong;
+  root.formatMonthShort = formatMonthShort;
 })(typeof window !== "undefined" ? window : this);

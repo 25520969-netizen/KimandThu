@@ -32,3 +32,16 @@ test("formatDaySeparator: Hôm nay, Hôm qua, then a date", () => {
   assertEqual(formatDaySeparator(new Date(2026, 10, 13, 23), now), "Hôm qua");
   assertEqual(formatDaySeparator(new Date(2026, 9, 25), now), "25/10/2026");
 });
+
+test("formatWeekdayShort / formatWeekdayLong: local weekday of a YYYY-MM-DD string", () => {
+  assertEqual(formatWeekdayShort("2026-12-14"), "T2");
+  assertEqual(formatWeekdayShort("2026-12-19"), "T7");
+  assertEqual(formatWeekdayShort("2026-12-20"), "CN");
+  assertEqual(formatWeekdayLong("2026-12-19"), "Thứ Bảy");
+  assertEqual(formatWeekdayLong("2026-12-20"), "Chủ nhật");
+});
+
+test("formatMonthShort: Th n", () => {
+  assertEqual(formatMonthShort("2026-12-19"), "Th 12");
+  assertEqual(formatMonthShort("2027-01-01"), "Th 1");
+});
