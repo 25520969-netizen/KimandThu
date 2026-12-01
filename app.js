@@ -52,7 +52,7 @@ const ROLL_UP_FROM_DAYS = 30;
 const TOAST_DEFAULT_MS = 4000;
 const TOAST_ACTION_MS = 5000;
 const DIALOG_PRIORITY = { periodAlert: 2, other: 3 };
-const VIEW_NAMES = ["moments", "places", "be"];
+const VIEW_NAMES = ["moments", "places", "dates", "be"];
 const SYNC_CURSOR_KEY = "journey_sync_cursor_v2";
 const SYNC_CURSOR_OVERLAP_MS = 5000;
 const POST_TIMEOUT_MS = 60000;
@@ -182,6 +182,7 @@ class JourneyApp {
     this.initEvents();
     this.initPeriodTracker();
     this.initPhotoUpload();
+    this.initDates();
     this.initPlaces();
     this.initTimelineViewToggle();
     this.startLiveCounter();
@@ -358,6 +359,7 @@ class JourneyApp {
     // SPA Views & Navigation
     this.viewMoments = document.getElementById("view-moments");
     this.viewPlaces = document.getElementById("view-places");
+    this.viewDates = document.getElementById("view-dates");
     this.viewBe = document.getElementById("view-be");
     this.navLogoBtn = document.getElementById("nav-logo-btn");
     this.currentView = "moments";
@@ -590,12 +592,15 @@ class JourneyApp {
       if (this.settingsModal && this.settingsModal.open) this.settingsModal.close();
       if (this.memoryModal && this.memoryModal.open) this.memoryModal.close();
       if (this.placeModal && this.placeModal.open) this.placeModal.close();
+      if (this.dates) this.dates.lock();
+      if (this.currentView === "dates") this.switchView("moments");
     }
 
     // Nút xóa được chọn lúc render nên phải vẽ lại khi trạng thái khóa/mở thay đổi (BUG-09)
     if (this.hasInitialRender) {
       this.renderTimeline();
       this.renderPlaces();
+      if (this.dates) this.dates.refresh();
     }
   }
 
@@ -1693,6 +1698,19 @@ class JourneyApp {
   // ==========================================
   // NHỮNG NƠI MUỐN ĐI CÙNG EM (PLACES WISHLIST)
   // ==========================================
+  /** Hẹn hò: a failure here must never stop the rest of the app, so it is caught and the tab simply stays empty. */
+  initDates() {
+    let storage = null;
+    try { storage = window.localStorage; } catch (e) { storage = null; }
+    try {
+      this.dates = new DatesController({ app: this, store: createDatesStore(storage) });
+      this.dates.init();
+    } catch (e) {
+      console.error("Không khởi tạo được Hẹn hò:", e);
+      this.dates = null;
+    }
+  }
+
   initPlaces() {
     // 1. Chuyển đổi tab bộ lọc (Chưa đi / Đã đến)
     document.querySelectorAll("#places [data-filter]").forEach(tab => {
@@ -1882,12 +1900,18 @@ class JourneyApp {
       if (window.appShell && window.appShell.consumeBack()) return; // Back closed a sheet first
       const route = parseRoute(window.location.hash);
       this.placesFilter = route.placesFilter;
+      if (route.view === "dates" && this.dates && this.currentView === "dates") {
+        this.dates.applyRoute(route);
+        return;
+      }
+      if (route.view === "dates" && this.dates) this.dates.setRoute(route);
       this.switchView(route.view, false);
     });
 
     // Mở trang ban đầu dựa theo URL hash (mặc định là trang khoảnh khắc)
     const initialRoute = parseRoute(window.location.hash);
     this.placesFilter = initialRoute.placesFilter;
+    if (initialRoute.view === "dates" && this.dates) this.dates.setRoute(initialRoute);
     this.switchView(initialRoute.view, false);
 
     // 8. Nút Kiểm tra xem nơi đang đứng đã từng đi đến chưa
@@ -2021,7 +2045,7 @@ class JourneyApp {
   }
 
   applyView(viewName, updateHistory, opts = {}) {
-    if (viewName === "be" && !this.isAuthenticated) {
+    if ((viewName === "be" || viewName === "dates") && !this.isAuthenticated) {
       this.openAuthModal();
       viewName = "moments";
     }
@@ -2030,15 +2054,18 @@ class JourneyApp {
     if (this.currentView) this.viewScroll[this.currentView] = window.scrollY || 0;
     this.currentView = viewName;
     if (opts.placesFilter) this.placesFilter = opts.placesFilter;
-    document.dispatchEvent(new CustomEvent("journey:viewchange", { detail: { view: viewName } }));
+    const datesTab = this.dates ? this.dates.routeState().datesTab : "upcoming";
+    document.dispatchEvent(new CustomEvent("journey:viewchange", { detail: { view: viewName, datesTab } }));
 
-    const views = { moments: this.viewMoments, places: this.viewPlaces, be: this.viewBe };
+    const views = { moments: this.viewMoments, places: this.viewPlaces, dates: this.viewDates, be: this.viewBe };
     VIEW_NAMES.forEach((name) => { if (views[name]) views[name].hidden = name !== viewName; });
 
     if (viewName === "places") {
       this.syncPlacesFilterTabs();
       this.renderPlaces();
       this.calculateAllDistancesAndRoutes(false);
+    } else if (viewName === "dates" && this.dates) {
+      this.dates.show();
     } else if (viewName === "be") {
       this.renderBePage();
     }
@@ -2046,7 +2073,8 @@ class JourneyApp {
     window.scrollTo({ top: this.viewScroll[viewName] || 0, behavior: "instant" });
 
     if (updateHistory) {
-      const hash = buildHash({ view: viewName, placesFilter: this.placesFilter });
+      const hash = buildHash(Object.assign({ view: viewName, placesFilter: this.placesFilter },
+        viewName === "dates" && this.dates ? this.dates.routeState() : {}));
       const url = hash || window.location.pathname + window.location.search;
       window.history.pushState({ view: viewName }, "", url);
     }

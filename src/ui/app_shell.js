@@ -6,7 +6,7 @@
   "use strict";
 
   const STICKY_PILL_ID = "sticky-counter-pill";
-  const VIEW_NAMES = ["moments", "places", "be"];
+  const VIEW_NAMES = ["moments", "places", "dates", "be"];
   const SCROLLED_THRESHOLD_PX = 4;
   const LARGE_TEXT_ROOT_PX = 20.8;
   const FAB_SCROLL_THRESHOLD_PX = 8;
@@ -42,12 +42,25 @@
         const app = root.journeyApp;
         if (!app) return;
         if (this.doc.body.classList.contains("view-places")) app.openPlaceDialog();
-        else app.openMemoryDialog();
+        else if (this.doc.body.classList.contains("view-dates")) {
+          const action = app.dates && app.dates.fabAction();
+          if (action) action.run();
+        } else app.openMemoryDialog();
       });
-      this.doc.addEventListener("journey:viewchange", (event) => {
-        const view = event.detail && event.detail.view;
+      const updateFab = (view) => {
+        if (view === "dates") {
+          const app = root.journeyApp;
+          const action = app && app.dates ? app.dates.fabAction() : null;
+          fab.hidden = !action;
+          if (action) fab.setAttribute("aria-label", action.label);
+          return;
+        }
         fab.setAttribute("aria-label", view === "places" ? "Thêm địa điểm" : "Thêm khoảnh khắc");
         fab.hidden = view === "be";
+      };
+      this.doc.addEventListener("journey:viewchange", (event) => updateFab(event.detail && event.detail.view));
+      this.doc.addEventListener("journey:datestab", () => {
+        if (this.doc.body.classList.contains("view-dates")) updateFab("dates");
       });
       let lastY = root.scrollY || 0;
       root.addEventListener("scroll", () => {

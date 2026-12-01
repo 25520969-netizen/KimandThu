@@ -305,12 +305,12 @@ Ends with: the couple sees a 4th tab "Hẹn hò". Ý tưởng works fully (filte
 - Controller hooks consumed by `app.js` and `app_shell.js` (the controller arrives in Task 2.3; every call is guarded with `if (this.dates)` or `app.dates &&`): `setRoute(route)` (state only, no render), `applyRoute(route)` (sets the category, then `selectTab(route.datesTab, {push: false, force: true})`), `routeState() -> {datesTab, ideaCategory}`, `show()`, `selectTab(tab, {push = true, force = false})`, `lock()`, `refresh()`, `fabAction() -> {label, run} | null`. Event `journey:datestab` (`detail: {tab}`) is dispatched on `document` when the segment changes.
 
 **Steps**
-- [ ] Add the 5 glyphs and extend `REQUIRED_ICONS`; TEST → `0 failed`.
-- [ ] Write the route tests: round-trip `#dates`, `#dates/ideas`, `#dates/past`, `#dates/ideas/an-uong`; for each `DATE_IDEA_CATEGORIES` id plus `yeu-thich`, `parseRoute("#dates/ideas/" + id).ideaCategory === id`; `#dates/ideas/xyz` → `"all"`; `#dates/xyz` → upcoming; `buildHash` with `ideaCategory: "all"` → `#dates/ideas`. TEST → expect FAIL; implement; TEST → `0 failed`.
-- [ ] Tab bar (`index.html:485-489`), order Khoảnh khắc · Nơi muốn đến · Hẹn hò · Bé:
+- [x] Add the 5 glyphs and extend `REQUIRED_ICONS`; TEST → `0 failed`.
+- [x] Write the route tests: round-trip `#dates`, `#dates/ideas`, `#dates/past`, `#dates/ideas/an-uong`; for each `DATE_IDEA_CATEGORIES` id plus `yeu-thich`, `parseRoute("#dates/ideas/" + id).ideaCategory === id`; `#dates/ideas/xyz` → `"all"`; `#dates/xyz` → upcoming; `buildHash` with `ideaCategory: "all"` → `#dates/ideas`. TEST → expect FAIL; implement; TEST → `0 failed`.
+- [x] Tab bar (`index.html:485-489`), order Khoảnh khắc · Nơi muốn đến · Hẹn hò · Bé:
   - The Places button gets `aria-label="Nơi muốn đến"`, and its label becomes `<span class="tab__label tab__label--long">Nơi muốn đến</span><span class="tab__label tab__label--short" aria-hidden="true">Nơi đến</span>`.
   - Insert `<button type="button" class="tab couple-only" data-view="dates">` with the inline calendar SVG (same attributes as the other tab icons): `<rect x="4" y="5" width="16" height="15" rx="3"/><path class="tab__icon-detail" d="M4 10h16M9 3v4M15 3v4"/>`, then `<span class="tab__label">Hẹn hò</span>`.
-- [ ] Insert `#view-dates` after `#view-be` (`index.html:140`), with this structure and these ids:
+- [x] Insert `#view-dates` after `#view-be` (`index.html:140`), with this structure and these ids:
   ```html
   <div id="view-dates" class="app-view" role="region" aria-label="Trang hẹn hò" hidden>
     <section id="dates" aria-label="Hẹn hò">
@@ -337,8 +337,8 @@ Ends with: the couple sees a 4th tab "Hẹn hò". Ý tưởng works fully (filte
     </section>
   </div>
   ```
-- [ ] In `shell.css`, add: `.tab__label { white-space: nowrap; }`; `.tab__label--short { display: none; }`; `.tab[aria-current="page"] .tab__icon-detail { stroke: var(--c-primary-soft); }`; and `@media (max-width: 389px) { .tab-bar { padding: var(--s-1); gap: 2px; } .tab__label { font-size: 0.6875rem; } .tab__label--long { display: none; } .tab__label--short { display: inline; } }`. Do not change `--tabbar-h` or `--bottom-nav-height`.
-- [ ] `app.js`:
+- [x] In `shell.css`, add: `.tab__label { white-space: nowrap; }`; `.tab__label--short { display: none; }`; `.tab[aria-current="page"] .tab__icon-detail { stroke: var(--c-primary-soft); }`; and `@media (max-width: 389px) { .tab-bar { padding: var(--s-1); gap: 2px; } .tab__label { font-size: 0.6875rem; } .tab__label--long { display: none; } .tab__label--short { display: inline; } }`. Do not change `--tabbar-h` or `--bottom-nav-height`.
+- [x] `app.js`:
   - `VIEW_NAMES` gets `"dates"`.
   - `initDOM` gets `this.viewDates = document.getElementById("view-dates")`.
   - `applyView`:
@@ -349,17 +349,17 @@ Ends with: the couple sees a 4th tab "Hẹn hò". Ý tưởng works fully (filte
     - The pushed hash uses `buildHash(Object.assign({ view: viewName, placesFilter: this.placesFilter }, viewName === "dates" && this.dates ? this.dates.routeState() : {}))`.
   - On popstate (after `consumeBack`): if `route.view === "dates" && this.dates && this.currentView === "dates"`, call `this.dates.applyRoute(route)` and return. Otherwise, when `route.view === "dates" && this.dates`, call `this.dates.setRoute(route)` before `switchView`. The initial route does the same before its `switchView`.
   - `applyAuthMode` guest branch: `if (this.dates) this.dates.lock(); if (this.currentView === "dates") this.switchView("moments");`. When `hasInitialRender` is set: `if (this.dates) this.dates.refresh();`.
-- [ ] `app_shell.js`: `VIEW_NAMES` gets `"dates"`. In `bindFab`:
+- [x] `app_shell.js`: `VIEW_NAMES` gets `"dates"`. In `bindFab`:
   - The click handler gets a dates branch: `else if (this.doc.body.classList.contains("view-dates")) { const action = app.dates && app.dates.fabAction(); if (action) action.run(); }`.
   - A helper `updateFab(view)`: for `"dates"` it reads `fabAction()`, sets `fab.hidden = !action`, and sets `aria-label` from `action.label`; other views keep today's rule (`app_shell.js:49-50`).
   - Call it on `journey:viewchange` and on `journey:datestab` (the latter only while the body has `view-dates`).
-- [ ] Static tests:
+- [x] Static tests:
   - Change the count at `test_static_assets.js:292` from 3 to 4.
   - New: the tab bar's `data-view` order is `moments, places, dates, be`; the `dates` and `be` buttons carry `couple-only`; the places button has `aria-label="Nơi muốn đến"` and both label spans.
   - New: `shell.css` contains `.tab__label--short { display: none; }`, a `max-width: 389px` block that shows `.tab__label--short`, and `white-space: nowrap` on `.tab__label`.
   - New: `index.html` has `id="view-dates"` with `role="tablist"` and three `data-dates-tab` buttons.
   - New: `app_shell.js` `VIEW_NAMES` includes `"dates"`, and `app.js` `VIEW_NAMES` includes `"dates"`.
-- [ ] TEST → `0 failed`.
+- [x] TEST → `0 failed`.
 
 **Browser check** (not a step, never ticked; BC rule 8):
 - Guest: 2 tabs visible; `location.hash = "#dates/ideas"` then reload → the unlock sheet opens, Moments is shown, and `#view-dates` is `hidden`.
@@ -402,14 +402,14 @@ Ends with: the couple sees a 4th tab "Hẹn hò". Ý tưởng works fully (filte
 - `ideaMetaText(idea) -> string` (plain text, e.g. "Ngoài trời · Tiết kiệm"; the budget part only when set).
 
 **Steps**
-- [ ] Write the template tests:
+- [x] Write the template tests:
   - Escaping: an idea whose title, note and place name are `<img src=x onerror=alert(1)>` and `"&'` renders no `<img`, contains `&lt;img`, and `&quot;` appears in the attributes; `placeOptionsHtml` escapes place names and the missing name.
   - Behaviour: the star has `aria-pressed` and a filled path when it is a favourite; "Của hai đứa" appears only on own ideas; pending appears only on own ideas; a hidden card has "Hiện lại" and no star or `idea-menu`.
   - Chips: chips are single-choice markup with exactly one `aria-pressed="true"`.
   - Empty and error: empty and error wording matches spec §4.3; `datesErrorHtml("plans")` text.
   - Markup hygiene: no `on[a-z]+=` and no emoji (`/\p{Extended_Pictographic}/u`) in any output.
-- [ ] TEST → expect FAIL; implement `date_templates.js`; TEST → `0 failed`.
-- [ ] Write `dates.css` (tokens only):
+- [x] TEST → expect FAIL; implement `date_templates.js`; TEST → `0 failed`.
+- [x] Write `dates.css` (tokens only):
   - `.dates__title` same padding as `.places__title`; `.segmented__option [id^="count-dates"]` like `places.css:6`.
   - `.dates-budget` with its muted label.
   - `.dates-random` gap; `.dates-list { display: flex; flex-direction: column; gap: var(--s-4); padding-block: var(--s-3) var(--s-8); }`.
@@ -420,14 +420,14 @@ Ends with: the couple sees a 4th tab "Hẹn hò". Ý tưởng works fully (filte
   - `.dates-hidden` section heading.
   - `.idea-pick__idea.is-revealing { animation: idea-reveal var(--m-base) var(--ease-out); }` with `@keyframes idea-reveal { from { opacity: 0; transform: scale(0.96); } }`, and a `@media (prefers-reduced-motion: reduce)` block that sets `animation: none` on it.
   - All `:hover` rules inside `@media (hover: hover)`. No `infinite`, no `backdrop-filter`, no gradient, no colour literal.
-- [ ] Static tests:
+- [x] Static tests:
   - UI-22: for each declaration block body (text between `{` and `}`) in `dates.css`, no `/#[0-9a-fA-F]{3,8}\b/`, no `/rgba?\(|hsla?\(/`, and no `/--c-[a-z-]+\s*:/` definition.
   - UI-23: the `.idea-card` rule has the four box declarations above.
   - UI-26: a reduced-motion block in `dates.css` sets `animation: none` for `.idea-pick__idea`.
   - UI-27: `date_templates.js` has no `/\son[a-z]+\s*=/`.
   - UI-28: `date_templates.js` and `index.html` contain none of `Xoá`, `Huỷ`, `Hoàn thành`, `Thêm kế hoạch`.
   - Extend the emoji-in-button test sources (`test_static_assets.js:362-370`) with `src/ui/date_templates.js`.
-- [ ] Add the CSS link, script tag and `SHELL_FILES` entries; TEST → `0 failed`.
+- [x] Add the CSS link, script tag and `SHELL_FILES` entries; TEST → `0 failed`.
 
 **Done when:** TEST passes; `NEW_CSS` contains `dates.css` and every existing stylesheet test passes on it.
 
@@ -464,7 +464,7 @@ Ends with: the couple sees a 4th tab "Hẹn hò". Ý tưởng works fully (filte
 - `app.js` `initDates()`: `let storage = null; try { storage = window.localStorage; } catch (e) { storage = null; }`, then inside `try { this.dates = new DatesController({ app: this, store: createDatesStore(storage) }); this.dates.init(); } catch (e) { console.error("Không khởi tạo được Hẹn hò:", e); this.dates = null; }`, so the rest of the app always runs.
 
 **Steps**
-- [ ] Write the controller tests (non-DOM):
+- [x] Write the controller tests (non-DOM):
   - `commitIdeas` saves before it queues, and a failing store returns `false`, does not queue, and keeps state.
   - `toggleFavorite` on a seed id creates one pending state record and queues it.
   - `hideSeedIdea` followed by `unhideSeedIdea` gives `hidden: false`.
@@ -472,9 +472,9 @@ Ends with: the couple sees a 4th tab "Hẹn hò". Ý tưởng works fully (filte
   - `setRoute(parseRoute("#dates/ideas/o-nha"))` gives `routeState()` `{datesTab: "ideas", ideaCategory: "o-nha"}`.
   - `fabAction()` on ideas is labelled "Thêm ý tưởng" (do not assert the upcoming value; it changes in Task 3.2).
   - `ideaView().visible.length === 36` on a fresh store.
-- [ ] TEST → expect FAIL; implement; wire `initDates`.
-- [ ] Static test: in the constructor slice of `app.js`, `this.initDates()` appears before `this.initPlaces()`.
-- [ ] TEST → `0 failed`.
+- [x] TEST → expect FAIL; implement; wire `initDates`.
+- [x] Static test: in the constructor slice of `app.js`, `this.initDates()` appears before `this.initPlaces()`.
+- [x] TEST → `0 failed`.
 
 **Browser check** (couple; not a step, never ticked; BC rule 8):
 - Hẹn hò → Sắp tới shows "Chưa có buổi hẹn nào" and the FAB is hidden.
@@ -534,7 +534,7 @@ Ends with: the couple sees a 4th tab "Hẹn hò". Ý tưởng works fully (filte
   - `lock()` closes both dialogs.
 
 **Steps**
-- [ ] Write the tests:
+- [x] Write the tests:
   - `saveIdeaFields` with an empty title returns `null` and calls no save; a create returns a pending own idea that is queued; an edit keeps `createdAt`.
   - The delete tests use the stub `undo: new UndoQueue(timers)` (Conventions › Controller tests), a stored own idea, and a spy that replaces `queueDelete` on the instance and records its calls.
   - Delete then commit: `deleteIdeaWithUndo(id)` returns the idea, removes it from `ideaRecords`, and `pendingDeleteIds.idea` has the id. After `timers.advance(5000)`, the id is in `deletedIds.idea` and in `store.loadDeletedIds("idea")`, the spy was called once with `("idea", id)`, and `pendingDeleteIds.idea` no longer has the id.
@@ -545,9 +545,9 @@ Ends with: the couple sees a 4th tab "Hẹn hò". Ý tưởng works fully (filte
     Also assert that `pendingDeleteIds.idea` no longer has the id.
   - Late undo: `deleteIdeaWithUndo(id)`, then `timers.advance(5000)`, then `undoIdeaDelete(id, kept) === false`, and the idea is not put back.
   - `nextPick` over 2 candidates never returns the same id twice in a row (`random: () => 0`).
-- [ ] TEST → expect FAIL; implement; TEST → `0 failed`.
-- [ ] Static test: `#idea-modal` and `#idea-pick-modal` exist with a `.sheet__card`; `#cancel-idea-pick-btn` exists (`app_shell.js:130-131` clicks `[id^="cancel-"]` on close); the form has `novalidate`.
-- [ ] Run `sh scripts/bump_version.sh 7.3`; TEST → `0 failed`.
+- [x] TEST → expect FAIL; implement; TEST → `0 failed`.
+- [x] Static test: `#idea-modal` and `#idea-pick-modal` exist with a `.sheet__card`; `#cancel-idea-pick-btn` exists (`app_shell.js:130-131` clicks `[id^="cancel-"]` on close); the form has `novalidate`.
+- [x] Run `sh scripts/bump_version.sh 7.3`; TEST → `0 failed`.
 
 **Browser check** (couple; not a step, never ticked; BC rule 8):
 - FAB on Ý tưởng ("Thêm ý tưởng") → saving with an empty name shows the message, focus stays and the input is kept → type a name → save → the card shows "Của hai đứa" and "Chưa đồng bộ".

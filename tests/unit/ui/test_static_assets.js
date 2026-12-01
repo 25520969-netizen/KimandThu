@@ -5,7 +5,7 @@ const swSource = readText("sw.js");
 const appSource = readText("app.js");
 
 const NEW_CSS = ["src/styles/tokens.css", "src/styles/base.css", "src/styles/components.css", "src/styles/shell.css",
-  "src/styles/moments.css", "src/styles/places.css", "src/styles/be.css"];
+  "src/styles/moments.css", "src/styles/places.css", "src/styles/be.css", "src/styles/dates.css"];
 
 function localAssets(html) {
   const found = [];
@@ -289,7 +289,7 @@ test("shell: legacy nav menu and floating chat button are gone", () => {
 test("shell: guest tab bar has no unlock tab", () => {
   const bar = indexHtml.match(/<nav class="tab-bar"[\s\S]*?<\/nav>/)[0];
   assertEqual(/class="tab[^"]*guest-only/.test(bar), false);
-  assertEqual((bar.match(/<button/g) || []).length, 3);
+  assertEqual((bar.match(/<button/g) || []).length, 4);
 });
 
 test("shell: header has at most two icon buttons per mode", () => {
@@ -360,7 +360,8 @@ test("no legacy token names remain", () => {
 const EMOJI = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
 
 test("acceptance 6: no emoji inside any <button>", () => {
-  const sources = { "index.html": indexHtml, "app.js": appSource, "src/ui/templates.js": readText("src/ui/templates.js") };
+  const sources = { "index.html": indexHtml, "app.js": appSource, "src/ui/templates.js": readText("src/ui/templates.js"),
+    "src/ui/date_templates.js": readText("src/ui/date_templates.js") };
   Object.keys(sources).forEach((name) => {
     (sources[name].match(/<button[^>]*>[\s\S]*?<\/button>/g) || []).forEach((markup) => {
       const text = markup.replace(/<svg[\s\S]*?<\/svg>/g, "").replace(/<[^>]+>/g, "");
@@ -526,4 +527,87 @@ test("copy: no emoji in toasts, status text or placeholders", () => {
   appSource.split("\n").filter((line) => /showToast\(|textContent\s*=|placeholder\s*=/.test(line))
     .forEach((line) => assertEqual(EMOJI.test(line), false, line.trim()));
   assertEqual(EMOJI.test(readText("src/services/milestones.js")), false, "milestones.js");
+});
+
+test("dates shell: tab bar order, couple-only tabs and the short Places label", () => {
+  const bar = indexHtml.match(/<nav class="tab-bar"[\s\S]*?<\/nav>/)[0];
+  const views = (bar.match(/data-view="[a-z]+"/g) || []).map((v) => v.slice(11, -1));
+  assertEqual(views, ["moments", "places", "dates", "be"]);
+  ["dates", "be"].forEach((name) => {
+    assertTrue(new RegExp('class="tab couple-only" data-view="' + name + '"').test(bar), name + " is couple-only");
+  });
+  assertTrue(/data-view="places" aria-label="Nơi muốn đến"/.test(bar), "places aria-label");
+  assertTrue(bar.includes("tab__label tab__label--long") && bar.includes("tab__label tab__label--short"), "both label spans");
+});
+
+test("dates shell: narrow tab bar shows the short label and never wraps", () => {
+  const shell = readText("src/styles/shell.css");
+  assertTrue(shell.includes(".tab__label--short { display: none; }"), "short label hidden by default");
+  assertTrue(/\.tab__label\s*\{\s*white-space:\s*nowrap;/.test(shell), "nowrap");
+  const narrow = shell.match(/@media \(max-width: 389px\) \{[\s\S]*?\n\}/)[0];
+  assertTrue(/\.tab__label--short\s*\{\s*display:\s*inline;/.test(narrow), "short label shown below 390 px");
+});
+
+test("dates shell: #view-dates has a tablist with three segments", () => {
+  const view = indexHtml.match(/<div id="view-dates"[\s\S]*?<footer/)[0];
+  assertTrue(view.includes('role="tablist"'), "tablist");
+  assertEqual((view.match(/data-dates-tab="/g) || []).length, 3);
+});
+
+test("dates shell: VIEW_NAMES in app.js and app_shell.js include dates", () => {
+  assertTrue(/const VIEW_NAMES = \[[^\]]*"dates"[^\]]*\]/.test(appSource), "app.js");
+  assertTrue(/const VIEW_NAMES = \[[^\]]*"dates"[^\]]*\]/.test(readText("src/ui/app_shell.js")), "app_shell.js");
+});
+
+test("UI-22: dates.css uses tokens only for colour", () => {
+  const css = readText("src/styles/dates.css");
+  (css.match(/\{[^}]*\}/g) || []).forEach((body) => {
+    assertEqual(/#[0-9a-fA-F]{3,8}\b/.test(body), false, "hex colour in " + body.slice(0, 60));
+    assertEqual(/rgba?\(|hsla?\(/.test(body), false, "rgb/hsl in " + body.slice(0, 60));
+    assertEqual(/--c-[a-z-]+\s*:/.test(body), false, "colour token defined in " + body.slice(0, 60));
+  });
+});
+
+test("UI-23: .idea-card has the same box as .place", () => {
+  const rule = readText("src/styles/dates.css").match(/\.idea-card\s*\{[^}]*\}/)[0];
+  ["border: 1.5px solid var(--c-card-edge)", "border-radius: var(--r-lg)", "background: var(--c-surface)", "box-shadow: var(--e-card)"]
+    .forEach((decl) => assertTrue(rule.includes(decl), decl));
+});
+
+test("UI-26: reduced motion switches the pick reveal off", () => {
+  const css = readText("src/styles/dates.css");
+  const block = css.match(/@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\n\}/)[0];
+  assertTrue(/\.idea-pick__idea\.is-revealing\s*\{\s*animation:\s*none;/.test(block));
+});
+
+test("UI-27: date_templates.js has no inline handler attribute", () => {
+  assertEqual(/\son[a-z]+\s*=/.test(readText("src/ui/date_templates.js")), false);
+});
+
+test("UI-28: Hẹn hò copy uses the agreed spelling", () => {
+  ["src/ui/date_templates.js", "index.html"].forEach((f) => {
+    const text = readText(f);
+    ["Xoá", "Huỷ", "Hoàn thành", "Thêm kế hoạch"].forEach((bad) => assertEqual(text.indexOf(bad), -1, f + " has " + bad));
+  });
+});
+
+test("dates: initDates runs before initPlaces in the constructor, which does the first switchView", () => {
+  const start = appSource.indexOf("    this.initDOM();");
+  const slice = appSource.slice(start, appSource.indexOf("this.syncReady = this.initSync();", start));
+  assertTrue(slice.indexOf("this.initDates()") !== -1, "initDates is called");
+  assertTrue(slice.indexOf("this.initDates()") < slice.indexOf("this.initPlaces()"), "initDates before initPlaces");
+});
+
+test("dates: idea sheets exist with a .sheet__card, a cancel- button and a novalidate form", () => {
+  ["idea-modal", "idea-pick-modal"].forEach((id) => {
+    const block = indexHtml.match(new RegExp('<dialog id="' + id + '"[\\s\\S]*?</dialog>'))[0];
+    assertTrue(block.indexOf('class="sheet__card"') !== -1, id + " has .sheet__card");
+  });
+  assertTrue(indexHtml.indexOf('id="cancel-idea-pick-btn"') !== -1, "cancel button for appShell.requestClose");
+  assertTrue(/<form id="idea-form" novalidate>/.test(indexHtml), "novalidate");
+});
+
+test("dates: the pick sheet binds a click handler on cancel-idea-pick-btn (BUG-01)", () => {
+  const source = readText("src/ui/dates_controller.js");
+  assertTrue(/byId\("cancel-idea-pick-btn"\)\.addEventListener\("click"/.test(source), "Để sau closes the sheet");
 });

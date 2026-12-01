@@ -38,10 +38,12 @@ const SOURCE_FILES = [
   "src/ui/icons.js",
   "src/ui/petal_canvas.js",
   "src/ui/templates.js",
+  "src/ui/date_templates.js",
   "src/ui/cycle_ring.js",
   "src/ui/route.js",
   "src/ui/dialog_queue.js",
-  "src/ui/overlay_stack.js"
+  "src/ui/overlay_stack.js",
+  "src/ui/dates_controller.js"
 ];
 const TEST_FILES = [
   "tests/unit/utils/test_safe_url.js",
@@ -66,6 +68,8 @@ const TEST_FILES = [
   "tests/unit/ui/test_icons.js",
   "tests/unit/ui/test_petal_canvas.js",
   "tests/unit/ui/test_templates.js",
+  "tests/unit/ui/test_date_templates.js",
+  "tests/unit/ui/test_dates_controller.js",
   "tests/unit/ui/test_cycle_ring.js",
   "tests/unit/ui/test_route.js",
   "tests/unit/ui/test_dialog_queue.js",

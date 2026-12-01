@@ -104,6 +104,15 @@ body.counter-stuck .wordmark { display: none; }
 .tab__label { font: 600 0.75rem/1.2 var(--font-body); }
 .tab[aria-current="page"] { background: var(--c-primary-soft); color: var(--c-primary-strong); }
 .tab[aria-current="page"] svg { fill: currentColor; }
+.tab__label { white-space: nowrap; }
+.tab__label--short { display: none; }
+.tab[aria-current="page"] .tab__icon-detail { stroke: var(--c-primary-soft); }
+@media (max-width: 389px) {
+  .tab-bar { padding: var(--s-1); gap: 2px; }
+  .tab__label { font-size: 0.6875rem; }
+  .tab__label--long { display: none; }
+  .tab__label--short { display: inline; }
+}
 
 /* ---------- FAB ---------- */
 .fab {

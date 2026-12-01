@@ -28,3 +28,30 @@ test("route: parseRoute(buildHash(r)) round-trips the four views", () => {
     assertEqual(back.placesFilter, r.placesFilter);
   });
 });
+
+test("route: #dates segments round-trip", () => {
+  assertEqual(parseRoute("#dates"), { view: "dates", placesFilter: "unvisited", datesTab: "upcoming", ideaCategory: "all" });
+  assertEqual(parseRoute("#dates/ideas").datesTab, "ideas");
+  assertEqual(parseRoute("#dates/past").datesTab, "past");
+  assertEqual(buildHash({ view: "dates", datesTab: "upcoming", ideaCategory: "all" }), "#dates");
+  assertEqual(buildHash({ view: "dates", datesTab: "ideas", ideaCategory: "all" }), "#dates/ideas");
+  assertEqual(buildHash({ view: "dates", datesTab: "past", ideaCategory: "all" }), "#dates/past");
+  assertEqual(buildHash({ view: "dates", datesTab: "ideas", ideaCategory: "an-uong" }), "#dates/ideas/an-uong");
+  ["#dates", "#dates/ideas", "#dates/past", "#dates/ideas/an-uong"].forEach((h) => {
+    assertEqual(buildHash(parseRoute(h)), h);
+  });
+});
+
+test("route: every idea category slug parses, unknown ones do not", () => {
+  DATE_IDEA_CATEGORIES.map((c) => c.id).concat(["yeu-thich"]).forEach((id) => {
+    assertEqual(parseRoute("#dates/ideas/" + id).ideaCategory, id);
+    assertEqual(parseRoute("#dates/ideas/" + id).datesTab, "ideas");
+  });
+  assertEqual(parseRoute("#dates/ideas/xyz").ideaCategory, "all");
+  assertEqual(parseRoute("#dates/xyz").datesTab, "upcoming");
+});
+
+test("route: buildHash ignores the all category and invalid slugs", () => {
+  assertEqual(buildHash({ view: "dates", datesTab: "ideas", ideaCategory: "all" }), "#dates/ideas");
+  assertEqual(buildHash({ view: "dates", datesTab: "ideas", ideaCategory: "bad" }), "#dates/ideas");
+});
