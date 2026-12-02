@@ -317,7 +317,7 @@ Ends with: special days can be added, edited and deleted (with undo) in Lịch; 
 - Store: `loadSpecialDays(): {items, error}`, `saveSpecialDays(items): boolean` (same `loadList`/`saveValue` as plans, so unreadable data is backed up to `journey_special_days_v1_unreadable` before an overwrite); `loadDeletedIds("day")` / `saveDeletedIds("day", ids)` use `journey_deleted_special_day_ids`.
 
 **Steps**
-- [ ] Write `test_special_days.js` (today `2026-12-19`). Named fixtures (one `const SD_FIX` list, titles distinct): `y1` yearly birthday `1999-12-22`, `y2` yearly anniversary `2025-12-19`, `o1` once `2026-12-31`, `o2` once `2026-12-01`, `y3` yearly other `2027-03-08`, `y4` yearly anniversary `2024-02-29`, `y5` yearly other `2020-01-05`, `bad` with date `""`.
+- [x] Write `test_special_days.js` (today `2026-12-19`). Named fixtures (one `const SD_FIX` list, titles distinct): `y1` yearly birthday `1999-12-22`, `y2` yearly anniversary `2025-12-19`, `o1` once `2026-12-31`, `o2` once `2026-12-01`, `y3` yearly other `2027-03-08`, `y4` yearly anniversary `2024-02-29`, `y5` yearly other `2020-01-05`, `bad` with date `""`.
   - Normalize: title of 70 chars → 60; note of 250 → 200; kind `"evil"` → `"other"`; repeat `"x"` → `"yearly"`; remindDays `"3"` → 3, `"-1"` → -1, `14` → 14, `5` → 7, `""` → 7, `undefined` → 7; date `"2026-02-30"` → `""`, `"19/12/2026"` → `""`, `"2028-02-29"` kept. `missingSpecialDayFields({ title: " ", date: "" })` → `["title", "date"]`. `createSpecialDay` with a missing title throws.
   - `specialDayOccurrence({ date: "2024-02-29", repeat: "yearly" }, 2027)` → `"2027-02-28"`; `2028` → `"2028-02-29"`.
   - `nextSpecialDayOccurrence`: `y1` → `"2026-12-22"`; `y2` → `"2026-12-19"`; `o1` → `"2026-12-31"`; `o2` → `null`; `y3` → `"2027-03-08"`; `y4` → `"2027-02-28"`; `y5` → `"2027-01-05"`; `bad` → `null`.
@@ -328,10 +328,10 @@ Ends with: special days can be added, edited and deleted (with undo) in Lịch; 
   - `dueSpecialDayReminders`: A = birthday `1999-12-22` remind 7 (3 days), B = anniversary `2025-12-19` remind 0 (today), C = once `2026-12-31` remind 7 (12), D = remind -1 on today, E = yearly `2020-01-05` remind 14 (17) → ids `[B, A]`; with `limit` 1 → `[B]`; A with remind 1 → not due.
   - `specialDayPayload` keys equal `["type", "id", "title", "kind", "date", "repeat", "remindDays", "note", "createdAt"]`.
   - create/update/remove never mutate their input (compare a `JSON.stringify` copy).
-- [ ] Append store tests (reuse `dtFakeStorage`, `test_dates_store.js:3-9`): missing key → `{ items: [], error: false }`; round trip under `journey_special_days_v1`; `saveDeletedIds("day", ["d1", "d1"])` writes `["d1"]` to `journey_deleted_special_day_ids` and leaves the plan and idea tombstone keys absent; a non-array value → `error: true`, and the next save first copies the raw string to `journey_special_days_v1_unreadable`.
-- [ ] Register; run TEST → expect FAIL.
-- [ ] Implement the service and the store changes; add the script tag and the precache entry.
-- [ ] Run TEST → `<n> passed, 0 failed`, `exit=0`.
+- [x] Append store tests (reuse `dtFakeStorage`, `test_dates_store.js:3-9`): missing key → `{ items: [], error: false }`; round trip under `journey_special_days_v1`; `saveDeletedIds("day", ["d1", "d1"])` writes `["d1"]` to `journey_deleted_special_day_ids` and leaves the plan and idea tombstone keys absent; a non-array value → `error: true`, and the next save first copies the raw string to `journey_special_days_v1_unreadable`.
+- [x] Register; run TEST → expect FAIL.
+- [x] Implement the service and the store changes; add the script tag and the precache entry.
+- [x] Run TEST → `<n> passed, 0 failed`, `exit=0`.
 
 **Done when:** TEST passes; `loadDeletedIds("plan")` and `loadDeletedIds("idea")` behave as before (existing store tests unchanged and green).
 
@@ -357,11 +357,11 @@ Ends with: special days can be added, edited and deleted (with undo) in Lịch; 
 - `calendar.css` additions: `.day-card` with the four box declarations, `padding: var(--s-4)`, flex column, `gap: var(--s-2)`; `.day-card__open` (flex, `min-width: 0`, no border or background, `text-align: start`); `.day-card__icon` (40 px circle, `var(--c-primary-soft)` / `var(--c-primary-strong)`; in `.is-past`, `var(--c-sunken)` / `var(--c-muted)`); `.day-card__tags` (wrap, `gap: var(--s-2)`); `.day-status--past { color: var(--c-muted); }`; `.special-days { margin-top: var(--s-6); padding-bottom: var(--s-8); }`, `.special-days__list` (flex column, `gap: var(--s-4)`); `.special-days[hidden], .special-home[hidden] { display: none; }`; `.special-home-card .date-stub { width: 48px; min-height: 48px; }`, `.special-home-card .date-stub__day { font-size: 1.25rem; }`, `.special-home-card__title` (one line with ellipsis); `.special-day-modal [hidden] { display: none; }`.
 
 **Steps**
-- [ ] Template tests: `CT_EVIL` as title and note → escaped in the card, in its `aria-label` and in the home card's `aria-label`; a birthday `1999-12-22` remind 7 pending item at `2026-12-22` shows `Sinh nhật`, `Hằng năm`, `Tròn 27 tuổi`, `Nhắc trước 7 ngày`, `Chưa đồng bộ`, `Còn 3 ngày`; remind 0 shows `Nhắc đúng ngày`, remind -1 shows no reminder tag; a past item shows `Đã qua` and no `date-pill`; an `iso: null` item has neither; `loveDayCardHtml({ iso: "2027-04-02", years: 2, daysLeft: 104 })` has no `<button`, has `Tự động`, `Tròn 2 năm`, `Thứ Sáu, 02/04/2027`, `Còn 104 ngày`; the section with no items has the empty line and `data-action="day-add"`; the error HTML has `data-action="day-retry"`; the home card has `data-iso="2026-12-22"`, the stub day `22` and the line `Còn 3 ngày · T3 22/12 · Tròn 27 tuổi`; `specialDayOptionsHtml("remind", "7")` lists the six labels in order with `Trước 7 ngày` selected; an agenda entry with `days` gives a `data-action="day-edit"` button before the plan rows; the hygiene checks of Task 1.2 hold for every new template, including the `CT_EVIL` outputs, with the handler regex run on the attribute-stripped output exactly as in Task 1.2 (the escaped `aria-label` would match the raw output).
-- [ ] Static tests: the sheet has `.sheet__card`, `<form id="special-day-form" novalidate>`, a date input with `type="date"` and no `value`, `maxlength="60"` on the title and `maxlength="200"` on the note, and its close button has `aria-label="Đóng"`; `#special-day-home` is `<div id="special-day-home" class="special-home couple-only" hidden></div>` and sits after `id="date-home-card"` and before `id="period-chip"`; `#special-days` is inside `#dates-panel-calendar`; the `.day-card` rule has the four box declarations; `calendar_templates.js` and `index.html` contain no `Xoá`/`Huỷ`.
-- [ ] Run TEST → expect FAIL.
-- [ ] Implement the templates, CSS and markup.
-- [ ] Run TEST → `<n> passed, 0 failed`, `exit=0` (the existing "every icon-only button has an aria-label" test covers the new close button).
+- [x] Template tests: `CT_EVIL` as title and note → escaped in the card, in its `aria-label` and in the home card's `aria-label`; a birthday `1999-12-22` remind 7 pending item at `2026-12-22` shows `Sinh nhật`, `Hằng năm`, `Tròn 27 tuổi`, `Nhắc trước 7 ngày`, `Chưa đồng bộ`, `Còn 3 ngày`; remind 0 shows `Nhắc đúng ngày`, remind -1 shows no reminder tag; a past item shows `Đã qua` and no `date-pill`; an `iso: null` item has neither; `loveDayCardHtml({ iso: "2027-04-02", years: 2, daysLeft: 104 })` has no `<button`, has `Tự động`, `Tròn 2 năm`, `Thứ Sáu, 02/04/2027`, `Còn 104 ngày`; the section with no items has the empty line and `data-action="day-add"`; the error HTML has `data-action="day-retry"`; the home card has `data-iso="2026-12-22"`, the stub day `22` and the line `Còn 3 ngày · T3 22/12 · Tròn 27 tuổi`; `specialDayOptionsHtml("remind", "7")` lists the six labels in order with `Trước 7 ngày` selected; an agenda entry with `days` gives a `data-action="day-edit"` button before the plan rows; the hygiene checks of Task 1.2 hold for every new template, including the `CT_EVIL` outputs, with the handler regex run on the attribute-stripped output exactly as in Task 1.2 (the escaped `aria-label` would match the raw output).
+- [x] Static tests: the sheet has `.sheet__card`, `<form id="special-day-form" novalidate>`, a date input with `type="date"` and no `value`, `maxlength="60"` on the title and `maxlength="200"` on the note, and its close button has `aria-label="Đóng"`; `#special-day-home` is `<div id="special-day-home" class="special-home couple-only" hidden></div>` and sits after `id="date-home-card"` and before `id="period-chip"`; `#special-days` is inside `#dates-panel-calendar`; the `.day-card` rule has the four box declarations; `calendar_templates.js` and `index.html` contain no `Xoá`/`Huỷ`.
+- [x] Run TEST → expect FAIL.
+- [x] Implement the templates, CSS and markup.
+- [x] Run TEST → `<n> passed, 0 failed`, `exit=0` (the existing "every icon-only button has an aria-label" test covers the new close button).
 
 **Done when:** TEST passes.
 
@@ -381,7 +381,7 @@ Ends with: special days can be added, edited and deleted (with undo) in Lịch; 
   - `showOnCalendar(id)`: select the next occurrence (or the date), `render()`, scroll `#cal-month` into view and focus the selected cell.
 
 **Steps**
-- [ ] Tests (doc: null; capture queue calls by overriding `ctrl.queueRecord` / `ctrl.queueDelete`, never by asserting that `app.sendToBackend` is unused, because Task 3.3 changes that):
+- [x] Tests (doc: null; capture queue calls by overriding `ctrl.queueRecord` / `ctrl.queueDelete`, never by asserting that `app.sendToBackend` is unused, because Task 3.3 changes that):
   - Fresh store → `specialDays` `[]`, `daysError` `false`; a store whose `journey_special_days_v1` is `"{bad"` → `daysError` `true`.
   - `saveDayFields({ title: " ", date: "" }, "")` → `{ record: null, missing: ["title", "date"] }`, nothing saved, nothing queued.
   - Create → id starts with `"day-"`, `syncState` `"pending"`, the store holds it when `queueRecord` is called (read the store inside the override); edit → same id and `createdAt`, new title, pending.
@@ -390,9 +390,9 @@ Ends with: special days can be added, edited and deleted (with undo) in Lịch; 
   - `loveAnniversary()` → `{ iso: "2027-04-02", years: 2, daysLeft: 104 }`; with `config.startDate: "nope"` → `null`.
   - With a yearly birthday `1999-12-22`: `monthEntries()["2026-12-22"].days.length === 1` and its marks are `["day"]`; `dayListView().items[0].iso === "2026-12-22"`.
   - `fabAction().label === "Thêm ngày đặc biệt"`.
-- [ ] Run TEST → expect FAIL.
-- [ ] Implement.
-- [ ] Run TEST → `<n> passed, 0 failed`, `exit=0`.
+- [x] Run TEST → expect FAIL.
+- [x] Implement.
+- [x] Run TEST → `<n> passed, 0 failed`, `exit=0`.
 
 **Done when:** TEST passes; the M1 controller tests are unchanged except the Task 1.3 FAB assertion, which Task 1.3 wrote in this job and which now has to read `"Thêm ngày đặc biệt"`. Log that one-line change in §Deviations with its old and new value (it is not a baseline test).
 
@@ -407,10 +407,10 @@ Ends with: special days can be added, edited and deleted (with undo) in Lịch; 
 - Produces: `homeReminders(): Array<{day, iso, daysLeft}>` (`app.isAuthenticated ? dueSpecialDayReminders(specialDays, today, 2) : []`), `openFromHome(iso)` (when `app.dates` exists: `app.dates.route.datesTab = "calendar"` as `dates_controller.js:1177` does for the date card, `selectDay(iso)`, `app.switchView("dates")`), `renderHomeCards()` (DOM: fills `#special-day-home` with `specialDayHomeCardHtml` per reminder; `hidden` when there is none), `refresh()` now calls `renderHomeCards()` first, `lock()` also empties and hides `#special-day-home`, `bindDom()` adds a click listener on `#special-day-home` (`[data-iso]` → `openFromHome`), a `setInterval` of 60 000 ms calling `renderHomeCards` (the date card's rhythm, `dates_controller.js:15, 1181`), and a first `renderHomeCards()`.
 
 **Steps**
-- [ ] Tests: with the Task 2.1 fixtures A and B in the store, `homeReminders()` returns ids `[B, A]`; with `isAuthenticated: false` → `[]`; `openFromHome("2026-12-22")` sets `app.dates.route.datesTab` to `"calendar"`, `selectedIso` to `"2026-12-22"`, and calls the stub `app.switchView("dates")` once; `refresh()` does not throw with `doc: null`.
-- [ ] Run TEST → expect FAIL.
-- [ ] Implement; run `sh scripts/bump_version.sh 7.7` → `Version set to 7.7`.
-- [ ] Run TEST → `<n> passed, 0 failed`, `exit=0`.
+- [x] Tests: with the Task 2.1 fixtures A and B in the store, `homeReminders()` returns ids `[B, A]`; with `isAuthenticated: false` → `[]`; `openFromHome("2026-12-22")` sets `app.dates.route.datesTab` to `"calendar"`, `selectedIso` to `"2026-12-22"`, and calls the stub `app.switchView("dates")` once; `refresh()` does not throw with `doc: null`.
+- [x] Run TEST → expect FAIL.
+- [x] Implement; run `sh scripts/bump_version.sh 7.7` → `Version set to 7.7`.
+- [x] Run TEST → `<n> passed, 0 failed`, `exit=0`.
 
 **Browser check** (not a step, never ticked; BC rule 8)
 - Couple mode. On Lịch the FAB reads "Thêm ngày đặc biệt"; the agenda has "Lên kế hoạch hẹn" and "Thêm ngày đặc biệt"; the section "Ngày đặc biệt" shows the automatic "Kỷ niệm ngày yêu" card and the empty line.
@@ -570,3 +570,6 @@ Ends with: special days queue in the outbox and sync through the `Dates` sheet (
 - M1 Task 1.2 (coder): the `.cal` / `.cal-agenda` box test checks the shared rule `.cal, .cal-agenda { … }` in `calendar.css`; same four declarations as required.
 - M1 Task 1.4 (coder): the doc comment of `src/ui/route.js:3` now lists `#dates`, `#dates/past` and `#dates/calendar` (plan: "doc comment").
 - M1 BUG-01 fix (coder): `renderTimeline` and the settings save refresh Lịch; a pulled Moment now shows at once (sooner than A3 expects).
+- M2 Task 2.3 (coder): the Task 1.3 test "the FAB plans a date on the selected day" changed: `fabAction().label` now `"Thêm ngày đặc biệt"` (was `"Lên kế hoạch hẹn"`), and the `openPlanSheet` assertion now calls `planOnSelectedDay()` directly, because `fabAction().run()` opens the special-day sheet from M2 on (no-op with `doc: null`). Test title renamed accordingly.
+- M2 Tasks 2.3/2.4 (coder): `src/ui/calendar_controller.js` is now about 500 lines (plan: all special-day and home-card code in this file; the ~300-line guideline is exceeded). A split needs a new file not in the plan, so it is left for a later job.
+- M2 Task 2.3 (coder): `dayOccurrences(fromIso, toIso)` takes an optional range (default: the visible month) and `collect` passes its range, so `agendaEntry` for any day is right.

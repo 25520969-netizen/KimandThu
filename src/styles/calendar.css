@@ -76,3 +76,59 @@ button.cal-item { cursor: pointer; }
 .cal-item__text { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
 .cal-item__title { font-weight: 600; overflow-wrap: anywhere; }
 .cal-item:focus-visible { outline: 2px solid var(--c-focus); outline-offset: 2px; }
+
+/* ---------- special days ---------- */
+.day-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding: var(--s-4);
+  border: 1.5px solid var(--c-card-edge);
+  border-radius: var(--r-lg);
+  background: var(--c-surface);
+  box-shadow: var(--e-card);
+}
+.day-card__head { display: flex; align-items: flex-start; gap: var(--s-2); }
+.day-card__open {
+  display: flex;
+  flex: 1;
+  align-items: flex-start;
+  gap: var(--s-3);
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--c-text);
+  font: inherit;
+  text-align: start;
+}
+button.day-card__open { cursor: pointer; }
+.day-card__open:focus-visible { outline: 2px solid var(--c-focus); outline-offset: 2px; }
+.day-card__icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--r-pill);
+  background: var(--c-primary-soft);
+  color: var(--c-primary-strong);
+}
+.day-card.is-past .day-card__icon { background: var(--c-sunken); color: var(--c-muted); }
+.day-card__text { display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: var(--s-1); min-width: 0; }
+.day-card__title { overflow-wrap: anywhere; }
+.day-card__more { flex: none; margin-inline-start: auto; }
+.day-card__tags { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.day-card__note { margin: 0; overflow-wrap: anywhere; }
+.day-status--past { color: var(--c-muted); }
+
+.special-days { margin-top: var(--s-6); padding-bottom: var(--s-8); }
+.special-days__title { margin: 0 0 var(--s-3); }
+.special-days__list { display: flex; flex-direction: column; gap: var(--s-4); }
+.special-days[hidden], .special-home[hidden] { display: none; }
+
+.special-home-card .date-stub { width: 48px; min-height: 48px; }
+.special-home-card .date-stub__day { font-size: 1.25rem; }
+.special-home-card__title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.special-day-modal [hidden] { display: none; }

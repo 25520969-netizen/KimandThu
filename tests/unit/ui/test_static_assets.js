@@ -798,3 +798,42 @@ test("Lịch BUG-01: the settings save refreshes the calendar", () => {
   const settings = appSource.slice(from, appSource.indexOf('this.showToast("Đã lưu cài đặt")', from));
   assertTrue(settings.indexOf("this.calendar.refresh()") !== -1, "settings save refreshes Lịch");
 });
+
+test("special-day sheet markup follows the sheet pattern", () => {
+  const start = indexHtml.indexOf('<dialog id="special-day-modal"');
+  assertTrue(start !== -1, "sheet exists");
+  const sheet = indexHtml.slice(start, indexHtml.indexOf("</dialog>", start));
+  assertTrue(sheet.indexOf("sheet__card") !== -1, "sheet__card");
+  assertTrue(sheet.indexOf('<form id="special-day-form" novalidate>') !== -1, "novalidate form");
+  assertTrue(/<input type="date" id="special-day-date-input"(?![^>]*value=)[^>]*>/.test(sheet), "date input without value");
+  assertTrue(/id="special-day-title-input" maxlength="60"/.test(sheet), "title maxlength");
+  assertTrue(/id="special-day-note-input" rows="2" maxlength="200"/.test(sheet), "note maxlength");
+  assertTrue(/id="close-special-day-modal-btn" aria-label="Đóng"/.test(sheet), "close label");
+});
+
+test("special-day home slot and Lịch section sit in the right places", () => {
+  assertTrue(indexHtml.indexOf('<div id="special-day-home" class="special-home couple-only" hidden></div>') !== -1, "home slot");
+  const home = indexHtml.indexOf('id="special-day-home"');
+  assertTrue(home > indexHtml.indexOf('id="date-home-card"') && home < indexHtml.indexOf('id="period-chip"'), "home slot order");
+  const panel = indexHtml.indexOf('id="dates-panel-calendar"');
+  const section = indexHtml.indexOf('id="special-days"');
+  assertTrue(section > panel && section < indexHtml.indexOf('id="cal-status"', panel), "section inside the panel");
+});
+
+test("special-day CSS and copy hygiene", () => {
+  const css = readText("src/styles/calendar.css");
+  const rule = css.match(/\.day-card\s*\{[^}]*\}/);
+  assertTrue(Boolean(rule), ".day-card rule");
+  ["border: 1.5px solid var(--c-card-edge)", "border-radius: var(--r-lg)", "background: var(--c-surface)", "box-shadow: var(--e-card)"].forEach((decl) => {
+    assertTrue(rule[0].indexOf(decl) !== -1, decl);
+  });
+  assertEqual(/Xoá|Huỷ/.test(readText("src/ui/calendar_templates.js")), false, "templates spelling");
+  assertEqual(/Xoá|Huỷ/.test(indexHtml), false, "index spelling");
+});
+
+test("special_days.js is registered in the shell, precache and scripts in order", () => {
+  assertTrue(swSource.indexOf('"src/services/special_days.js"') !== -1, "precached");
+  const month = indexHtml.indexOf("src/services/calendar_month.js");
+  const days = indexHtml.indexOf("src/services/special_days.js");
+  assertTrue(month !== -1 && days > month, "loaded after calendar_month.js");
+});

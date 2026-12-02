@@ -108,3 +108,31 @@ test("dates store: a storage that throws on access falls back to memory", () => 
   assertTrue(store.saveIdeas([{ id: "a" }]), "save");
   assertEqual(store.loadIdeas().items, [{ id: "a" }]);
 });
+
+test("dates store: special days load, save and round trip", () => {
+  const storage = dtFakeStorage();
+  const store = createDatesStore(storage);
+  assertEqual(store.loadSpecialDays(), { items: [], error: false });
+  assertTrue(store.saveSpecialDays([{ id: "day-1", title: "A" }]), "save");
+  assertEqual(JSON.parse(storage.data.journey_special_days_v1), [{ id: "day-1", title: "A" }]);
+  assertEqual(store.loadSpecialDays().items, [{ id: "day-1", title: "A" }]);
+});
+
+test("dates store: special-day tombstones use their own key", () => {
+  const storage = dtFakeStorage();
+  const store = createDatesStore(storage);
+  assertTrue(store.saveDeletedIds("day", ["d1", "d1"]), "save");
+  assertEqual(JSON.parse(storage.data.journey_deleted_special_day_ids), ["d1"]);
+  assertEqual("journey_deleted_date_plan_ids" in storage.data, false);
+  assertEqual("journey_deleted_date_idea_ids" in storage.data, false);
+  assertEqual(store.loadDeletedIds("day"), ["d1"]);
+});
+
+test("dates store: unreadable special days are backed up before an overwrite", () => {
+  const storage = dtFakeStorage();
+  storage.data.journey_special_days_v1 = '{"a":1}';
+  const store = createDatesStore(storage);
+  assertEqual(store.loadSpecialDays().error, true);
+  assertTrue(store.saveSpecialDays([{ id: "d" }]), "save");
+  assertEqual(storage.data.journey_special_days_v1_unreadable, '{"a":1}');
+});

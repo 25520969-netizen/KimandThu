@@ -98,3 +98,101 @@ test("calendar templates: user text is escaped everywhere", () => {
   assertTrue(outputs[0].indexOf("&lt;img") !== -1, "escaped text");
   assertEqual(/aria-label="[^"]*<img/.test(outputs[1]), false, "cell label");
 });
+
+// ---------- special days (M2) ----------
+
+function ctDay(extra) {
+  return Object.assign({ id: "day-1", title: "Sinh nhật Thư", kind: "birthday", date: "1999-12-22", repeat: "yearly", remindDays: 7, note: "", syncState: "pending" }, extra || {});
+}
+
+function ctItem(extra) {
+  return Object.assign({ day: ctDay(), iso: "2026-12-22", daysLeft: 3, past: false }, extra || {});
+}
+
+test("specialDayCardHtml: tags, countdown and pending state", () => {
+  const html = specialDayCardHtml(ctItem());
+  ["Sinh nhật", "Hằng năm", "Tròn 27 tuổi", "Nhắc trước 7 ngày", "Chưa đồng bộ", "Còn 3 ngày"].forEach((text) => {
+    assertTrue(html.indexOf(text) !== -1, text);
+  });
+  assertTrue(html.indexOf('data-action="day-edit"') !== -1 && html.indexOf('data-action="day-menu"') !== -1, "actions");
+  ctHygiene(html, "day card");
+});
+
+test("specialDayCardHtml: reminder variants, past and invalid items", () => {
+  assertTrue(specialDayCardHtml(ctItem({ day: ctDay({ remindDays: 0 }) })).indexOf("Nhắc đúng ngày") !== -1, "same day");
+  const none = specialDayCardHtml(ctItem({ day: ctDay({ remindDays: -1 }) }));
+  assertEqual(none.indexOf("Nhắc"), -1);
+  const past = specialDayCardHtml(ctItem({ day: ctDay({ repeat: "once" }), iso: "2026-12-01", daysLeft: -18, past: true }));
+  assertTrue(past.indexOf("Đã qua") !== -1 && past.indexOf("date-pill") === -1, "past");
+  const invalid = specialDayCardHtml(ctItem({ iso: null, daysLeft: null }));
+  assertEqual(invalid.indexOf("Đã qua"), -1);
+  assertEqual(invalid.indexOf("date-pill"), -1);
+});
+
+test("loveDayCardHtml is automatic and has no button", () => {
+  const html = loveDayCardHtml({ iso: "2027-04-02", years: 2, daysLeft: 104 });
+  assertEqual(html.indexOf("<button"), -1);
+  ["Kỷ niệm ngày yêu", "Tự động", "Tròn 2 năm", "Thứ Sáu, 02/04/2027", "Còn 104 ngày", "Đổi ngày bắt đầu trong Cài đặt."].forEach((text) => {
+    assertTrue(html.indexOf(text) !== -1, text);
+  });
+  ctHygiene(html, "love card");
+});
+
+test("specialDaysSectionHtml and error html", () => {
+  const empty = specialDaysSectionHtml({ auto: null, items: [] });
+  assertTrue(empty.indexOf("Thêm sinh nhật, ngày kỷ niệm để hai đứa không quên nhé.") !== -1, "empty line");
+  assertTrue(empty.indexOf('data-action="day-add"') !== -1, "add button");
+  const filled = specialDaysSectionHtml({ auto: { iso: "2027-04-02", years: 2, daysLeft: 104 }, items: [ctItem()] });
+  assertEqual(filled.indexOf('data-action="day-add"'), -1);
+  assertTrue(filled.indexOf("day-card--auto") !== -1 && filled.indexOf('id="special-day-title"') === -1, "cards");
+  assertTrue(specialDaysErrorHtml().indexOf('data-action="day-retry"') !== -1, "retry");
+  assertTrue(specialDaysErrorHtml().indexOf("Không tải được ngày đặc biệt. Thử lại nhé.") !== -1, "error text");
+  ctHygiene(empty, "section");
+  ctHygiene(specialDaysErrorHtml(), "error");
+});
+
+test("specialDayHomeCardHtml: stub, line and label", () => {
+  const html = specialDayHomeCardHtml({ day: ctDay(), iso: "2026-12-22", daysLeft: 3 });
+  assertTrue(html.indexOf('data-iso="2026-12-22"') !== -1, "iso");
+  assertTrue(html.indexOf('<span class="date-stub__day">22</span>') !== -1, "stub day");
+  assertTrue(html.indexOf("Còn 3 ngày · T3 22/12 · Tròn 27 tuổi") !== -1, "line");
+  assertTrue(html.indexOf('aria-label="Ngày đặc biệt: Sinh nhật Thư, Còn 3 ngày"') !== -1, "aria");
+  const other = specialDayHomeCardHtml({ day: ctDay({ kind: "other" }), iso: "2026-12-22", daysLeft: 0 });
+  assertTrue(other.indexOf('muted">Ngày đặc biệt<') !== -1, "other label");
+  ctHygiene(html, "home card");
+});
+
+test("specialDayOptionsHtml lists labels in order and selects the value", () => {
+  const html = specialDayOptionsHtml("remind", "7");
+  const labels = ["Không nhắc", "Đúng ngày", "Trước 1 ngày", "Trước 3 ngày", "Trước 7 ngày", "Trước 14 ngày"];
+  let at = -1;
+  labels.forEach((label) => {
+    const found = html.indexOf(label);
+    assertTrue(found > at, label + " in order");
+    at = found;
+  });
+  assertTrue(html.indexOf('<option value="7" selected>Trước 7 ngày</option>') !== -1, "selected");
+  assertTrue(specialDayOptionsHtml("kind", "other").indexOf('<option value="other" selected>Khác</option>') !== -1, "kind");
+  assertTrue(specialDayOptionsHtml("repeat", "once").indexOf('<option value="once" selected>Một lần</option>') !== -1, "repeat");
+});
+
+test("special-day templates escape user text", () => {
+  const item = ctItem({ day: ctDay({ title: CT_EVIL, note: CT_EVIL }) });
+  const card = specialDayCardHtml(item);
+  const home = specialDayHomeCardHtml({ day: item.day, iso: "2026-12-22", daysLeft: 3 });
+  [card, home].forEach((html) => {
+    assertEqual(html.indexOf("<img"), -1);
+    assertEqual(/aria-label="[^"]*<img/.test(html), false, "aria-label");
+    ctHygiene(html, "evil day");
+  });
+  assertTrue(card.indexOf("&lt;img") !== -1, "escaped");
+});
+
+test("calendarAgendaHtml lists special days before the plan rows", () => {
+  const entry = ctEntry({ days: [{ iso: "2026-12-22", day: ctDay() }], plans: [ctPlan({ date: "2026-12-22" })] });
+  const html = calendarAgendaHtml("2026-12-22", entry, { todayIso: CT_TODAY, canAddDay: true });
+  const dayAt = html.indexOf('data-action="day-edit"');
+  assertTrue(dayAt !== -1 && dayAt < html.indexOf('data-action="cal-open-plan"'), "day row first");
+  assertTrue(html.indexOf("Sinh nhật · Tròn 27 tuổi") !== -1, "row line");
+  ctHygiene(html, "agenda days");
+});
