@@ -17,24 +17,24 @@
   <meta name="theme-color" content="#FFF4F7" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#1C1217" media="(prefers-color-scheme: dark)">
   <meta name="color-scheme" content="light dark">
-  <script src="src/ui/theme_init.js?v=8.2"></script>
+  <script src="src/ui/theme_init.js?v=8.3"></script>
 
   <!-- Google Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&family=Caveat:wght@500&family=Nunito:wght@700;800&display=swap&subset=vietnamese" rel="stylesheet">
   
-  <link rel="stylesheet" href="src/styles/tokens.css?v=8.2">
-  <link rel="stylesheet" href="src/styles/base.css?v=8.2">
-  <link rel="stylesheet" href="src/styles/components.css?v=8.2">
-  <link rel="stylesheet" href="src/styles/shell.css?v=8.2">
-  <link rel="stylesheet" href="src/styles/moments.css?v=8.2">
-  <link rel="stylesheet" href="src/styles/places.css?v=8.2">
-  <link rel="stylesheet" href="src/styles/be.css?v=8.2">
-  <link rel="stylesheet" href="src/styles/dates.css?v=8.2">
-  <link rel="stylesheet" href="src/styles/calendar.css?v=8.2">
-  <link rel="stylesheet" href="src/styles/wishes.css?v=8.2">
-  <link rel="stylesheet" href="src/styles/questions.css?v=8.2">
+  <link rel="stylesheet" href="src/styles/tokens.css?v=8.3">
+  <link rel="stylesheet" href="src/styles/base.css?v=8.3">
+  <link rel="stylesheet" href="src/styles/components.css?v=8.3">
+  <link rel="stylesheet" href="src/styles/shell.css?v=8.3">
+  <link rel="stylesheet" href="src/styles/moments.css?v=8.3">
+  <link rel="stylesheet" href="src/styles/places.css?v=8.3">
+  <link rel="stylesheet" href="src/styles/be.css?v=8.3">
+  <link rel="stylesheet" href="src/styles/dates.css?v=8.3">
+  <link rel="stylesheet" href="src/styles/calendar.css?v=8.3">
+  <link rel="stylesheet" href="src/styles/wishes.css?v=8.3">
+  <link rel="stylesheet" href="src/styles/questions.css?v=8.3">
 </head>
 <body>
   <!-- Floating hearts background canvas -->
@@ -89,6 +89,7 @@
         </div>
         <div id="date-home-card" class="date-home couple-only" hidden></div>
         <div id="special-day-home" class="special-home couple-only" hidden></div>
+        <div id="question-home" class="question-home couple-only" hidden></div>
         <button type="button" class="period-chip couple-only" id="period-chip" hidden><svg class="ui-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3s6 6.4 6 11a6 6 0 0 1-12 0c0-4.6 6-11 6-11z"/></svg><span id="period-chip-text"></span><svg class="ui-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
       </section>
 
@@ -155,10 +156,12 @@
         <div class="page">
           <div class="segmented segmented--full" role="tablist" aria-label="Phần hỏi nhau">
             <button type="button" class="segmented__option" role="tab" id="tab-questions-today" data-questions-tab="today" aria-controls="questions-panel-today" aria-selected="true">Hôm nay</button>
+            <button type="button" class="segmented__option" role="tab" id="tab-questions-games" data-questions-tab="games" aria-controls="questions-panel-games" aria-selected="false">Trò chơi</button>
             <button type="button" class="segmented__option" role="tab" id="tab-questions-history" data-questions-tab="history" aria-controls="questions-panel-history" aria-selected="false">Đã hỏi <span id="count-questions-history">0</span></button>
           </div>
         </div>
         <div id="questions-panel-today" class="dates-list page" role="tabpanel" aria-labelledby="tab-questions-today"></div>
+        <div id="questions-panel-games" class="dates-list page" role="tabpanel" aria-labelledby="tab-questions-games" hidden></div>
         <div id="questions-panel-history" class="dates-list page" role="tabpanel" aria-labelledby="tab-questions-history" hidden></div>
       </section>
     </div>
@@ -821,49 +824,49 @@
     <button type="button" class="tab couple-only" data-view="be"><svg class="ui-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3s6 6.4 6 11a6 6 0 0 1-12 0c0-4.6 6-11 6-11z"/></svg><span class="tab__label">Bé</span></button>
   </nav>
 
-  <script src="src/utils/safe_url.js?v=8.2"></script>
-  <script src="src/utils/local_date.js?v=8.2"></script>
-  <script src="src/utils/drive_image.js?v=8.2"></script>
-  <script src="src/utils/escape_html.js?v=8.2"></script>
-  <script src="src/utils/vi_format.js?v=8.2"></script>
-  <script src="src/services/period_cycle.js?v=8.2"></script>
-  <script src="src/services/sync_merge.js?v=8.2"></script>
-  <script src="src/services/sync_policy.js?v=8.2"></script>
-  <script src="src/services/sync_engine.js?v=8.2"></script>
-  <script src="src/services/spaced_queue.js?v=8.2"></script>
-  <script src="src/services/geo_policy.js?v=8.2"></script>
-  <script src="src/services/period_history.js?v=8.2"></script>
-  <script src="src/services/milestones.js?v=8.2"></script>
-  <script src="src/services/undo_queue.js?v=8.2"></script>
-  <script src="src/services/date_ideas_seed.js?v=8.2"></script>
-  <script src="src/services/date_ideas.js?v=8.2"></script>
-  <script src="src/services/date_plans.js?v=8.2"></script>
-  <script src="src/services/calendar_month.js?v=8.2"></script>
-  <script src="src/services/special_days.js?v=8.2"></script>
-  <script src="src/services/wishes.js?v=8.2"></script>
-  <script src="src/services/question_seed.js?v=8.2"></script>
-  <script src="src/services/couple_questions.js?v=8.2"></script>
-  <script src="src/adapters/outbox_store.js?v=8.2"></script>
-  <script src="src/adapters/dates_store.js?v=8.2"></script>
-  <script src="src/ui/icons.js?v=8.2"></script>
-  <script src="src/ui/petal_canvas.js?v=8.2"></script>
-  <script src="src/ui/templates.js?v=8.2"></script>
-  <script src="src/ui/date_templates.js?v=8.2"></script>
-  <script src="src/ui/calendar_templates.js?v=8.2"></script>
-  <script src="src/ui/wish_templates.js?v=8.2"></script>
-  <script src="src/ui/question_templates.js?v=8.2"></script>
-  <script src="src/ui/cycle_ring.js?v=8.2"></script>
-  <script src="src/ui/overlay_stack.js?v=8.2"></script>
-  <script src="src/ui/route.js?v=8.2"></script>
-  <script src="src/ui/dialog_queue.js?v=8.2"></script>
-  <script src="src/ui/confirm_sheet.js?v=8.2"></script>
-  <script src="src/ui/action_menu.js?v=8.2"></script>
-  <script src="src/ui/dates_controller.js?v=8.2"></script>
-  <script src="src/ui/calendar_controller.js?v=8.2"></script>
-  <script src="src/ui/wishes_controller.js?v=8.2"></script>
-  <script src="src/ui/questions_controller.js?v=8.2"></script>
-  <script src="src/ui/app_shell.js?v=8.2"></script>
-  <script src="app.js?v=8.2"></script>
-  <script src="src/ui/register_service_worker.js?v=8.2"></script>
+  <script src="src/utils/safe_url.js?v=8.3"></script>
+  <script src="src/utils/local_date.js?v=8.3"></script>
+  <script src="src/utils/drive_image.js?v=8.3"></script>
+  <script src="src/utils/escape_html.js?v=8.3"></script>
+  <script src="src/utils/vi_format.js?v=8.3"></script>
+  <script src="src/services/period_cycle.js?v=8.3"></script>
+  <script src="src/services/sync_merge.js?v=8.3"></script>
+  <script src="src/services/sync_policy.js?v=8.3"></script>
+  <script src="src/services/sync_engine.js?v=8.3"></script>
+  <script src="src/services/spaced_queue.js?v=8.3"></script>
+  <script src="src/services/geo_policy.js?v=8.3"></script>
+  <script src="src/services/period_history.js?v=8.3"></script>
+  <script src="src/services/milestones.js?v=8.3"></script>
+  <script src="src/services/undo_queue.js?v=8.3"></script>
+  <script src="src/services/date_ideas_seed.js?v=8.3"></script>
+  <script src="src/services/date_ideas.js?v=8.3"></script>
+  <script src="src/services/date_plans.js?v=8.3"></script>
+  <script src="src/services/calendar_month.js?v=8.3"></script>
+  <script src="src/services/special_days.js?v=8.3"></script>
+  <script src="src/services/wishes.js?v=8.3"></script>
+  <script src="src/services/question_seed.js?v=8.3"></script>
+  <script src="src/services/couple_questions.js?v=8.3"></script>
+  <script src="src/adapters/outbox_store.js?v=8.3"></script>
+  <script src="src/adapters/dates_store.js?v=8.3"></script>
+  <script src="src/ui/icons.js?v=8.3"></script>
+  <script src="src/ui/petal_canvas.js?v=8.3"></script>
+  <script src="src/ui/templates.js?v=8.3"></script>
+  <script src="src/ui/date_templates.js?v=8.3"></script>
+  <script src="src/ui/calendar_templates.js?v=8.3"></script>
+  <script src="src/ui/wish_templates.js?v=8.3"></script>
+  <script src="src/ui/question_templates.js?v=8.3"></script>
+  <script src="src/ui/cycle_ring.js?v=8.3"></script>
+  <script src="src/ui/overlay_stack.js?v=8.3"></script>
+  <script src="src/ui/route.js?v=8.3"></script>
+  <script src="src/ui/dialog_queue.js?v=8.3"></script>
+  <script src="src/ui/confirm_sheet.js?v=8.3"></script>
+  <script src="src/ui/action_menu.js?v=8.3"></script>
+  <script src="src/ui/dates_controller.js?v=8.3"></script>
+  <script src="src/ui/calendar_controller.js?v=8.3"></script>
+  <script src="src/ui/wishes_controller.js?v=8.3"></script>
+  <script src="src/ui/questions_controller.js?v=8.3"></script>
+  <script src="src/ui/app_shell.js?v=8.3"></script>
+  <script src="app.js?v=8.3"></script>
+  <script src="src/ui/register_service_worker.js?v=8.3"></script>
 </body>
 </html>

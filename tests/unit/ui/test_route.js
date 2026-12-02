@@ -81,3 +81,8 @@ test("route: #questions and #questions/history parse and round-trip", () => {
   assertEqual(buildHash({ view: "questions", questionsTab: "history" }), "#questions/history");
   ["#questions", "#questions/history"].forEach((h) => assertEqual(buildHash(parseRoute(h)), h));
 });
+
+test("route: #questions/games parses and round-trips", () => {
+  assertEqual(parseRoute("#questions/games").questionsTab, "games");
+  assertEqual(buildHash(parseRoute("#questions/games")), "#questions/games");
+});

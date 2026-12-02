@@ -119,3 +119,24 @@ test("couple questions: inputs are never mutated", () => {
   answerPayload(answers[0]);
   assertEqual(JSON.stringify(answers), before);
 });
+
+test("couple questions: pickChoiceLabel and pickResult", () => {
+  const item = { a: "Biển", b: "Núi" };
+  assertEqual(pickChoiceLabel(item, "a"), "Biển");
+  assertEqual(pickChoiceLabel(item, "b"), "Núi");
+  assertEqual(pickChoiceLabel(item, "x"), "");
+  assertEqual(pickResult({ one: { choice: "a" }, two: { choice: "a" } }), "same");
+  assertEqual(pickResult({ one: { choice: "a" }, two: { choice: "b" } }), "different");
+  assertEqual(pickResult({ one: { choice: "a" }, two: null }), "");
+  assertEqual(pickResult({ one: null, two: null }), "");
+});
+
+test("couple questions: historySummary counts days, both-answered days and picks", () => {
+  const day = (daily, pick) => ({ day: "2026-12-1x", daily: daily, pick: pick });
+  const both = (a, b) => ({ one: { choice: a }, two: { choice: b } });
+  const full = { one: { text: "x" }, two: { text: "y" } };
+  const none = { one: null, two: null };
+  const summary = historySummary([day(full, both("a", "a")), day(full, both("a", "b")), day({ one: { text: "x" }, two: null }, none)]);
+  assertEqual(summary, { days: 3, bothDaily: 2, bothPick: 2, samePick: 1 });
+  assertEqual(historySummary([]), { days: 0, bothDaily: 0, bothPick: 0, samePick: 0 });
+});

@@ -1029,3 +1029,28 @@ test("questions wiring: constructor, VIEW_NAMES, auth mode, applyView, routes an
   assertTrue(settings.indexOf("this.questions.refresh()") !== -1, "settings save refreshes Hỏi nhau");
   assertTrue(appSource.indexOf("initQuestions() {") < appSource.indexOf("initWishes() {"), "initQuestions above initWishes");
 });
+
+test("questions.css: the either-or option is a 56px control with the control border", () => {
+  const css = readText("src/styles/questions.css");
+  const rule = css.match(/\.q-pick__option\s*\{[^}]*\}/);
+  assertTrue(rule !== null, ".q-pick__option rule");
+  assertTrue(rule[0].includes("min-height: 56px"), "min-height");
+  assertTrue(rule[0].includes("border: 1.5px solid var(--c-control)"), "border");
+});
+
+test("questions shell: three tabs in order and the games panel sits between the others", () => {
+  const start = indexHtml.indexOf('<div id="view-questions"');
+  const view = indexHtml.slice(start, indexHtml.indexOf('id="view-wishes"', start));
+  const tabs = (view.match(/data-questions-tab="([a-z]+)"/g) || []).map((t) => t.replace(/data-questions-tab="|"/g, ""));
+  assertEqual(tabs, ["today", "games", "history"]);
+  const today = view.indexOf('id="questions-panel-today"');
+  const games = view.indexOf('id="questions-panel-games"');
+  const history = view.indexOf('id="questions-panel-history"');
+  assertTrue(today !== -1 && games > today && history > games, "panel order");
+});
+
+test("questions home slot sits after the special-day slot and before the period chip", () => {
+  assertTrue(indexHtml.indexOf('<div id="question-home" class="question-home couple-only" hidden></div>') !== -1, "slot markup");
+  const slot = indexHtml.indexOf('id="question-home"');
+  assertTrue(slot > indexHtml.indexOf('id="special-day-home"') && slot < indexHtml.indexOf('id="period-chip"'), "slot order");
+});

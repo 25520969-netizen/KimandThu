@@ -8,12 +8,16 @@
 (function (root) {
   "use strict";
 
-  const TABS = ["today", "history"];
+  const TABS = ["today", "games", "history"];
   const DEFAULT_NAMES = { one: "Người 1", two: "Người 2" };
   const TOAST_FAIL = "Chưa lưu được. Thử lại nhé.";
   const TOAST_OFFLINE = "Đã lưu trên máy, sẽ đồng bộ khi có mạng.";
   const TOAST_SAVED = "Đã lưu câu trả lời";
   const DAILY_INPUT_ID = "q-daily-input";
+  const HOME_CARD_REFRESH_MS = 60000;
+  const HOME_LINES = {
+    choose: "Chọn tên của bạn để trả lời", none: "Hai đứa chưa ai trả lời", reveal: "Hai đứa đã trả lời · Xem nhé"
+  };
 
   class QuestionsController {
     /** @param {{app: object, store?: object, now?: () => Date, random?: () => number, doc?: Document|null}} deps */
@@ -27,8 +31,10 @@
       this.me = "";
       this.answers = [];
       this.answersError = false;
-      this.forms = { daily: null };
+      this.forms = { daily: null, pick: null };
       this.formsDay = "";
+      this.card = null;
+      this.recent = { truth: [], dare: [] };
     }
 
     init() {
@@ -52,7 +58,7 @@
 
     /** Forms, and the today panel on screen, belong to the local day they were made for (BUG-01). */
     resetForms() {
-      this.forms = { daily: null };
+      this.forms = { daily: null, pick: null };
       this.formsDay = "";
     }
 
@@ -102,7 +108,8 @@
     // ---------- today's cards ----------
 
     itemsFor(deck) {
-      return deck === "daily" ? root.DAILY_QUESTIONS : [];
+      if (deck === "daily") return root.DAILY_QUESTIONS;
+      return deck === "pick" ? root.PICK_QUESTIONS : [];
     }
 
     dayState(deck) {
@@ -151,7 +158,7 @@
     todayPanelHtml() {
       if (this.answersError) return root.questionsErrorHtml();
       if (this.me === "") return root.questionChooseHtml(this.names());
-      return this.todayCards().map((card) => root.dailyQuestionCardHtml(card.vm)).join("");
+      return this.todayCards().map((card) => (card.deck === "pick" ? root.pickQuestionCardHtml(card.vm) : root.dailyQuestionCardHtml(card.vm))).join("");
     }
 
     // ---------- forms and answers ----------
@@ -235,16 +242,31 @@
     // ---------- history and route ----------
 
     historyView() {
-      return root.historyDays(this.answers, this.todayIso()).map((entry) => {
-        const hasDaily = Boolean(entry.daily.one || entry.daily.two);
-        return {
-          day: entry.day,
-          dayLabel: root.formatWeekdayShort(entry.day) + " " + root.formatDateVi(entry.day),
-          daily: hasDaily
-            ? { question: root.questionForDay(root.DAILY_QUESTIONS, this.answers, "daily", entry.day), one: entry.daily.one, two: entry.daily.two }
-            : null
-        };
-      });
+      return root.historyDays(this.answers, this.todayIso()).map((entry) => ({
+        day: entry.day,
+        dayLabel: root.formatWeekdayShort(entry.day) + " " + root.formatDateVi(entry.day),
+        daily: this.historyDeck("daily", entry),
+        pick: this.historyDeck("pick", entry)
+      }));
+    }
+
+    /** One deck of a history day: null when nobody answered it, else the question and both answers. */
+    historyDeck(deck, entry) {
+      const pair = entry[deck];
+      if (!pair.one && !pair.two) return null;
+      return { question: root.questionForDay(this.itemsFor(deck), this.answers, deck, entry.day), one: pair.one, two: pair.two };
+    }
+
+    /** Deals one game card; a card never repeats one of the last IDEA_RECENT_WINDOW cards of the same kind. */
+    drawCard(kind) {
+      if (kind !== "truth" && kind !== "dare") return null;
+      const deck = kind === "truth" ? root.TRUTH_CARDS : root.DARE_CARDS;
+      const picked = root.pickRandomIdea(deck, this.recent[kind], this.random);
+      if (!picked) return null;
+      this.recent[kind] = root.rememberShownIdea(this.recent[kind], picked.id);
+      this.card = { kind: kind, id: picked.id, text: picked.text };
+      this.refresh();
+      return this.card;
     }
 
     setRoute(route) {
@@ -285,6 +307,7 @@
     }
 
     refresh() {
+      this.renderHomeCard();
       if (this.isVisible()) this.render();
     }
 
@@ -301,7 +324,8 @@
       if (this.answersError) return root.questionsErrorHtml();
       const entries = this.historyView();
       if (!entries.length) return root.questionsHistoryEmptyHtml();
-      return entries.map((entry) => root.questionHistoryCardHtml(entry, this.names())).join("");
+      const summary = root.questionSummaryHtml(root.historySummary(root.historyDays(this.answers, this.todayIso())));
+      return summary + entries.map((entry) => root.questionHistoryCardHtml(entry, this.names())).join("");
     }
 
     renderMeLine() {
@@ -320,6 +344,8 @@
         if (this.formsDay === "") this.formsDay = this.todayIso();
         today.hidden = this.route.questionsTab !== "today";
       }
+      const games = this.byId("questions-panel-games");
+      if (games) { games.innerHTML = root.questionGameHtml({ card: this.card }); games.hidden = this.route.questionsTab !== "games"; }
       if (history) { history.innerHTML = this.historyHtml(); history.hidden = this.route.questionsTab !== "history"; }
     }
 
@@ -335,9 +361,51 @@
       if (hadFocus) this.focusForm("daily");
     }
 
+    /** The line under the question on the Moments home card, from today's daily answer state. */
+    homeLine(state) {
+      const them = this.nameOf(root.otherWho(this.me));
+      if (state.mode === "choose") return HOME_LINES.choose;
+      if (state.mode === "reveal") return HOME_LINES.reveal;
+      if (state.mode === "wait") return "Đang chờ " + them + " trả lời";
+      return state.theirs ? them + " đã trả lời · Đến lượt bạn" : HOME_LINES.none;
+    }
+
+    homeCardView() {
+      if (!this.app.isAuthenticated) return null;
+      const info = this.dayState("daily");
+      if (!info.question) return null;
+      return { text: info.question.text, line: this.homeLine(info.state) };
+    }
+
+    renderHomeCard() {
+      if (!this.doc) return;
+      const holder = this.byId("question-home");
+      if (!holder) return;
+      const view = this.homeCardView();
+      holder.innerHTML = view ? root.questionHomeCardHtml(view) : "";
+      holder.hidden = !view;
+    }
+
+    openFromHome() {
+      this.route.questionsTab = "today";
+      this.app.switchView("questions");
+    }
+
+    bindHomeCard() {
+      const holder = this.byId("question-home");
+      if (!holder) return;
+      holder.addEventListener("click", (event) => {
+        if (event.target.closest(".question-home-card")) this.openFromHome();
+      });
+      this.doc.defaultView.setInterval(() => this.renderHomeCard(), HOME_CARD_REFRESH_MS);
+      this.renderHomeCard();
+    }
+
     lock() {
       if (!this.doc) return;
-      ["questions-panel-today", "questions-panel-history"].forEach((id) => {
+      const home = this.byId("question-home");
+      if (home) { home.innerHTML = ""; home.hidden = true; }
+      ["questions-panel-today", "questions-panel-games", "questions-panel-history"].forEach((id) => {
         const el = this.byId(id);
         if (el) el.innerHTML = "";
       });
@@ -350,6 +418,11 @@
       if (!this.doc) return;
       const target = this.byId("q-" + deck + "-title") || this.doc.querySelector("#questions-panel-today .q-card__question");
       if (target) target.focus();
+    }
+
+    focusGameText() {
+      const text = this.doc ? this.byId("q-game-text") : null;
+      if (text) text.focus();
     }
 
     focusForm(deck) {
@@ -375,6 +448,7 @@
       }
       const open = this.byId("open-questions-btn");
       if (open) open.addEventListener("click", () => this.app.switchView("questions"));
+      this.bindHomeCard();
     }
 
     onClick(event) {
@@ -396,6 +470,8 @@
         "q-edit": () => { if (this.openForm(deck, "me")) this.focusForm(deck); },
         "q-them": () => { if (this.openForm(deck, "them")) this.focusForm(deck); },
         "q-cancel": () => this.cancelForm(deck),
+        "q-pick": () => this.submitPickChoice(el.dataset.choice),
+        "q-draw": () => { if (this.drawCard(el.dataset.kind)) this.focusGameText(); },
         "q-retry": () => { this.load(); this.render(); }
       };
       if (handlers[action]) handlers[action]();
@@ -418,6 +494,17 @@
       this.app.showToast(offline ? TOAST_OFFLINE : TOAST_SAVED);
       this.focusCard("daily");
       this.celebrateReveal("daily");
+    }
+
+    /** A tap on one of the two options saves the pick at once; the form on screen decides whose pick it is (D15). */
+    submitPickChoice(choice) {
+      const view = this.cardView("pick");
+      const forWhom = view && view.form ? view.form.for : "me";
+      const result = this.submitAnswer("pick", forWhom, choice);
+      if (result.error === "save") { this.app.showToast(TOAST_FAIL); return; }
+      if (result.error !== "") { this.render(); return; }
+      this.focusCard("pick");
+      this.celebrateReveal("pick");
     }
 
     /** The heart burst waits for the last save of a hand-over (D14). */

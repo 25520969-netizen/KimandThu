@@ -112,6 +112,33 @@
     return days.map((day) => ({ day: day, daily: answersForDay(answers, "daily", day), pick: answersForDay(answers, "pick", day) }));
   }
 
+  /** The text of the chosen option of an either-or item ("a" or "b"), or "". */
+  function pickChoiceLabel(item, choice) {
+    if (!item) return "";
+    if (choice === "a") return item.a;
+    return choice === "b" ? item.b : "";
+  }
+
+  /** "same" or "different" once both people picked, otherwise "". */
+  function pickResult(pair) {
+    const one = pair.one && pair.one.choice;
+    const two = pair.two && pair.two.choice;
+    if (!one || !two) return "";
+    return one === two ? "same" : "different";
+  }
+
+  /** Counts over historyDays output: days, days with both daily answers, with both picks, and with the same pick. */
+  function historySummary(days) {
+    const summary = { days: days.length, bothDaily: 0, bothPick: 0, samePick: 0 };
+    days.forEach((entry) => {
+      if (entry.daily.one && entry.daily.two) summary.bothDaily += 1;
+      const result = pickResult(entry.pick);
+      if (result) summary.bothPick += 1;
+      if (result === "same") summary.samePick += 1;
+    });
+    return summary;
+  }
+
   function answerPayload(record) {
     return {
       type: "answer", id: record.id, deck: record.deck, day: record.day, questionId: record.questionId,
@@ -133,5 +160,8 @@
   root.answerState = answerState;
   root.saveAnswer = saveAnswer;
   root.historyDays = historyDays;
+  root.pickChoiceLabel = pickChoiceLabel;
+  root.pickResult = pickResult;
+  root.historySummary = historySummary;
   root.answerPayload = answerPayload;
 })(typeof window !== "undefined" ? window : this);

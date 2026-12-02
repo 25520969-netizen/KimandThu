@@ -138,7 +138,7 @@ test("QuestionsController: todayPanelHtml follows the state", () => {
   storage.data.journey_answers_v1 = "{bad";
   assertTrue(qcController({ store: createDatesStore(storage) }).todayPanelHtml().indexOf('data-action="q-retry"') !== -1, "retry");
   const ctrl = qcController({ me: "one" });
-  assertEqual(ctrl.todayCards().map((c) => c.deck), ["daily"]);
+  assertEqual(ctrl.todayCards().map((c) => c.deck), ["daily", "pick"]);
   const html = ctrl.todayPanelHtml();
   assertTrue(html.indexOf('data-deck="daily"') !== -1 && html.indexOf("Câu trả lời của bạn") !== -1, "ask card");
 });
@@ -221,4 +221,128 @@ test("QuestionsController: a hand-over form opened yesterday is gone the next da
   const html = ctrl.todayPanelHtml();
   assertTrue(html.indexOf("Câu trả lời của bạn") !== -1 && html.indexOf("Đưa máy cho Bình") === -1, "own form only");
   assertEqual(ctrl.submitAnswer("daily", "them", "x"), { record: null, error: "closed" });
+});
+
+// ---------- Task 2.1: either-or ----------
+
+test("QuestionsController: the either-or card follows the same answer rules", () => {
+  const ctrl = qcController({ me: "one" });
+  assertEqual(ctrl.cardView("pick").question.id, "p-007");
+  assertEqual(ctrl.submitAnswer("pick", "me", "c"), { record: null, error: "missing" });
+  const saved = ctrl.submitAnswer("pick", "me", "a");
+  assertEqual([saved.error, saved.record.id, saved.record.choice, saved.record.text, saved.record.syncState],
+    ["", "ans-pick-2026-12-19-one", "a", "", "pending"]);
+  assertEqual([ctrl.queued.length, ctrl.dayState("pick").state.mode], [1, "wait"]);
+  assertEqual(ctrl.openForm("pick", "me"), true);
+  assertEqual(ctrl.forms.pick, { for: "me", draft: "a" });
+  assertEqual(ctrl.submitAnswer("pick", "me", "b").record.id, "ans-pick-2026-12-19-one");
+  assertEqual(ctrl.answers.filter((a) => a.deck === "pick")[0].choice, "b");
+  assertEqual(ctrl.openForm("pick", "them"), true);
+  ctrl.submitAnswer("pick", "them", "b");
+  const state = ctrl.dayState("pick");
+  assertEqual([state.state.mode, pickResult(state.pair)], ["reveal", "same"]);
+  assertEqual(ctrl.openForm("pick", "me"), false);
+});
+
+test("QuestionsController: historyView shows an either-or only day", () => {
+  const ctrl = qcController({ me: "one", answers: [qcAnswer({ id: "ans-pick-2026-12-18-one", deck: "pick", day: "2026-12-18", questionId: "p-010", text: "", choice: "a" })] });
+  const history = ctrl.historyView();
+  assertEqual(history.length, 1);
+  assertEqual([history[0].daily, history[0].pick.question.id, history[0].pick.one.choice, history[0].pick.two], [null, "p-010", "a", null]);
+});
+
+function qcTwoCards() {
+  const ctrl = qcController({ me: "one" });
+  ctrl.submitAnswer("daily", "me", "Vì bạn hay cười");
+  ctrl.submitAnswer("pick", "me", "a");
+  return ctrl;
+}
+
+const qcDecks = (ctrl) => ctrl.todayCards().map((c) => c.deck);
+
+test("QuestionsController: two cards show together without a hand-over", () => {
+  const ctrl = qcTwoCards();
+  assertEqual(qcDecks(ctrl), ["daily", "pick"]);
+  const html = ctrl.todayPanelHtml();
+  assertTrue(html.indexOf("Vì bạn hay cười") !== -1 && html.indexOf("Bạn chọn:") !== -1, "both own answers");
+});
+
+test("QuestionsController: a hand-over on one card hides the other card (D14)", () => {
+  const ctrl = qcTwoCards();
+  assertEqual(ctrl.openForm("daily", "them"), true);
+  assertEqual(qcDecks(ctrl), ["daily"]);
+  let html = ctrl.todayPanelHtml();
+  assertTrue(html.indexOf("Câu trả lời của Bình") !== -1, "daily form");
+  ["data-deck=\"pick\"", "Bạn chọn:", "Vì bạn hay cười"].forEach((part) => assertEqual(html.indexOf(part), -1, part));
+  ctrl.cancelForm("daily");
+  assertEqual(ctrl.openForm("pick", "them"), true);
+  assertEqual(qcDecks(ctrl), ["pick"]);
+  html = ctrl.todayPanelHtml();
+  assertTrue(html.indexOf("Đưa máy cho Bình chọn nhé.") !== -1, "pick hint");
+  ["data-deck=\"daily\"", "Vì bạn hay cười", "Bạn chọn:"].forEach((part) => assertEqual(html.indexOf(part), -1, part));
+});
+
+test("QuestionsController: a hand-over save chains to the next waiting card (D14)", () => {
+  const ctrl = qcTwoCards();
+  ctrl.openForm("pick", "them");
+  assertEqual(ctrl.submitAnswer("pick", "them", "b").error, "");
+  assertEqual(ctrl.forms.daily, { for: "them", draft: "" });
+  assertEqual([ctrl.handOverOpen(), qcDecks(ctrl)], [true, ["daily"]]);
+  const html = ctrl.todayPanelHtml();
+  assertTrue(html.indexOf("Câu trả lời của Bình") !== -1, "daily form for Bình");
+  ["Vì bạn hay cười", "Bạn chọn:"].forEach((part) => assertEqual(html.indexOf(part), -1, part));
+  assertEqual(ctrl.submitAnswer("daily", "them", "Vì bạn chu đáo").error, "");
+  assertEqual([ctrl.dayState("daily").state.mode, ctrl.dayState("pick").state.mode], ["reveal", "reveal"]);
+  assertEqual(ctrl.forms, { daily: null, pick: null });
+  assertEqual([ctrl.handOverOpen(), qcDecks(ctrl)], [false, ["daily", "pick"]]);
+});
+
+test("QuestionsController: chaining only follows a hand-over", () => {
+  const ctrl = qcTwoCards();
+  assertEqual(ctrl.forms, { daily: null, pick: null });
+});
+
+// ---------- Task 2.2: games ----------
+
+test("QuestionsController: drawCard never repeats one of the last five cards of a deck", () => {
+  const ctrl = qcController({ me: "one" });
+  assertEqual(ctrl.drawCard("truth").id, "t-001");
+  const ids = [];
+  for (let i = 0; i < 5; i += 1) ids.push(ctrl.drawCard("truth").id);
+  assertEqual(ids, ["t-002", "t-003", "t-004", "t-005", "t-006"]);
+  assertEqual(ctrl.recent.truth.length, 5);
+  assertEqual(ctrl.drawCard("dare").id, "d-001");
+  assertEqual(ctrl.card.kind, "dare");
+  assertEqual(ctrl.drawCard("x"), null);
+});
+
+test("QuestionsController: the games tab is a valid route", () => {
+  const ctrl = qcController();
+  ctrl.setRoute({ questionsTab: "games" });
+  assertEqual(ctrl.routeState(), { questionsTab: "games" });
+});
+
+// ---------- Task 2.3: home card ----------
+
+test("QuestionsController: homeCardView follows the answer state", () => {
+  const text = DAILY_QUESTIONS[46].text;
+  const one = (over) => qcAnswer(over);
+  const two = (over) => qcAnswer(Object.assign({ id: "ans-daily-2026-12-19-two", who: "two" }, over || {}));
+  const line = (opts) => qcController(opts).homeCardView().line;
+  const choose = qcController().homeCardView();
+  assertEqual([choose.line, choose.text], ["Chọn tên của bạn để trả lời", text]);
+  assertEqual(line({ me: "one" }), "Hai đứa chưa ai trả lời");
+  assertEqual(line({ me: "one", answers: [two()] }), "Bình đã trả lời · Đến lượt bạn");
+  assertEqual(line({ me: "one", answers: [one()] }), "Đang chờ Bình trả lời");
+  assertEqual(line({ me: "one", answers: [one(), two()] }), "Hai đứa đã trả lời · Xem nhé");
+  assertEqual(qcController({ app: qcApp({ isAuthenticated: false }) }).homeCardView(), null);
+});
+
+test("QuestionsController: the home card does nothing without a document and opens today", () => {
+  const calls = [];
+  const ctrl = qcController({ app: qcApp({ switchView: (view) => calls.push(view) }), me: "one" });
+  ctrl.renderHomeCard();
+  ctrl.setRoute({ questionsTab: "history" });
+  ctrl.openFromHome();
+  assertEqual([ctrl.routeState().questionsTab, calls], ["today", ["questions"]]);
 });

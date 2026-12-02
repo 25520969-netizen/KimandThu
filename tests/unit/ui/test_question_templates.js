@@ -125,3 +125,117 @@ test("question templates: markup hygiene", () => {
     assertEqual(QT_PICTO.test(html), false, "emoji");
   });
 });
+
+// ---------- Task 2.1: either-or card ----------
+
+function qtPickVm(over) {
+  return Object.assign({
+    dayLabel: "T7 19/12", question: { id: "p-007", a: "Đi biển", b: "Đi núi" }, mode: "ask",
+    names: { me: "An", them: "Bình" }, mine: null, theirs: null, form: null
+  }, over || {});
+}
+
+test("question templates: either-or ask shows two options and no pick label", () => {
+  const html = pickQuestionCardHtml(qtPickVm());
+  qtHas(html, ['data-deck="pick"', "Bạn chọn gì? · T7 19/12", "Đi biển hay Đi núi?", 'id="q-pick-title"', 'role="group" aria-label="Chọn một"',
+    "Bình chưa chọn"]);
+  assertTrue(html.indexOf('data-choice="a"') < html.indexOf('data-choice="b"'), "order");
+  assertEqual((html.match(/data-action="q-pick"/g) || []).length, 2);
+  assertEqual((html.match(/aria-pressed="false"/g) || []).length, 2);
+  const withTheirs = pickQuestionCardHtml(qtPickVm({ theirs: { choice: "b" } }));
+  qtHas(withTheirs, ["Bình đã chọn · Chọn để xem nhé"]);
+  qtLacks(withTheirs, ["<strong>"]);
+});
+
+test("question templates: either-or hand-over and edit forms", () => {
+  const them = pickQuestionCardHtml(qtPickVm({ mode: "wait", mine: { choice: "a" }, form: { for: "them", draft: "" } }));
+  qtHas(them, ["Đưa máy cho Bình chọn nhé. Lựa chọn của bạn đang được giấu.", 'data-action="q-cancel"']);
+  qtLacks(them, ["Bạn chọn:"]);
+  const edit = pickQuestionCardHtml(qtPickVm({ mode: "wait", mine: { choice: "a" }, form: { for: "me", draft: "a" } }));
+  assertTrue(/data-choice="a" aria-pressed="true"/.test(edit), "a pressed");
+  qtHas(edit, ['data-action="q-cancel"']);
+});
+
+test("question templates: either-or wait and reveal", () => {
+  const wait = pickQuestionCardHtml(qtPickVm({ mode: "wait", mine: { choice: "a", syncState: "pending" } }));
+  qtHas(wait, ["Bạn chọn: <strong>Đi biển</strong>", "Chưa đồng bộ", "Đổi lựa chọn", 'data-action="q-edit"', "Bình chọn trên máy này",
+    'data-action="q-them"', "Đang chờ Bình chọn"]);
+  const same = pickQuestionCardHtml(qtPickVm({ mode: "reveal", mine: { choice: "a" }, theirs: { choice: "a" } }));
+  qtHas(same, ["Hai đứa cùng chọn"]);
+  const diff = pickQuestionCardHtml(qtPickVm({ mode: "reveal", mine: { choice: "a" }, theirs: { choice: "b" } }));
+  qtHas(diff, ["An: <strong>Đi biển</strong>", "Bình: <strong>Đi núi</strong>", "Mỗi đứa một ý"]);
+  qtLacks(diff, ["Hai đứa cùng chọn", 'data-action="q-edit"', "<form"]);
+});
+
+test("question templates: history card shows the either-or", () => {
+  const entry = qtEntry({ pick: { question: { id: "p-007", a: "Đi biển", b: "Đi núi" }, one: { choice: "a" }, two: null } });
+  const html = questionHistoryCardHtml(entry, QT_NAMES);
+  qtHas(html, ["q-history__pick", "Bạn chọn gì?", "Đi biển hay Đi núi?", "An: Đi biển", "Bình: Chưa chọn"]);
+  const both = questionHistoryCardHtml(qtEntry({ pick: { question: null, one: { choice: "b" }, two: { choice: "b" } } }), QT_NAMES);
+  qtHas(both, ["Hai đứa cùng chọn"]);
+  qtLacks(questionHistoryCardHtml(qtEntry({ pick: null }), QT_NAMES), ["q-history__pick"]);
+});
+
+test("question templates: either-or escaping and hygiene", () => {
+  const evil = pickQuestionCardHtml(qtPickVm({ question: { id: "p", a: QT_EVIL, b: QT_EVIL }, names: { me: QT_EVIL, them: QT_EVIL },
+    mode: "reveal", mine: { choice: "a" }, theirs: { choice: "b" } }));
+  qtLacks(evil, ["<img"]);
+  qtHas(evil, ["&lt;img"]);
+  [evil, pickQuestionCardHtml(qtPickVm()), pickQuestionCardHtml(qtPickVm({ mode: "wait", mine: { choice: "a" } })),
+    questionHistoryCardHtml(qtEntry({ pick: { question: { id: "p", a: QT_EVIL, b: "b" }, one: { choice: "a" }, two: { choice: "b" } } }), QT_NAMES)
+  ].forEach((html) => {
+    assertEqual(/<[a-z][^>]*\son[a-z]+\s*=/i.test(html.replace(/"[^"]*"/g, '""')), false, "no handler attribute");
+    assertEqual(html.indexOf("style="), -1);
+    assertEqual(/<button(?:(?!<\/button>)[\s\S])*<button/.test(html), false, "nested buttons");
+    assertEqual(/Xoá|Huỷ|Hoàn thành/.test(html), false);
+    assertEqual(QT_PICTO.test(html), false);
+  });
+});
+
+// ---------- Task 2.2: games ----------
+
+test("question templates: game panel before the first draw", () => {
+  const html = questionGameHtml({ card: null });
+  qtHas(html, ["Thật lòng hay thử thách", "Hai đứa thay phiên bốc một lá rồi làm theo nhé.", "Chọn một lá để bắt đầu.", 'role="status"']);
+  assertTrue(html.indexOf('data-kind="truth"') < html.indexOf('data-kind="dare"'), "order");
+  assertEqual((html.match(/data-action="q-draw"/g) || []).length, 2);
+  qtLacks(html, ['id="q-game-text"']);
+});
+
+test("question templates: game card, escaping and hygiene", () => {
+  const html = questionGameHtml({ card: { kind: "dare", text: "Hát một câu." } });
+  qtHas(html, ["Thử thách", 'id="q-game-text"', "Thử thách: Hát một câu."]);
+  qtHas(questionGameHtml({ card: { kind: "truth", text: "Ai?" } }), ["Thật lòng: Ai?"]);
+  const evil = questionGameHtml({ card: { kind: "truth", text: QT_EVIL } });
+  qtLacks(evil, ["<img"]);
+  qtHas(evil, ["&lt;img"]);
+  [html, evil, questionGameHtml({ card: null })].forEach((out) => {
+    assertEqual(/<[a-z][^>]*\son[a-z]+\s*=/i.test(out.replace(/"[^"]*"/g, '""')), false, "no handler attribute");
+    assertEqual(out.indexOf("style="), -1);
+    assertEqual(/<button(?:(?!<\/button>)[\s\S])*<button/.test(out), false, "nested buttons");
+    assertEqual(QT_PICTO.test(out), false);
+  });
+});
+
+// ---------- Task 2.3: summary and home card ----------
+
+test("question templates: history summary line", () => {
+  qtHas(questionSummaryHtml({ days: 3, bothDaily: 2, bothPick: 2, samePick: 1 }), ["Hai đứa đã cùng trả lời 2 câu hỏi · Cùng chọn 1/2 lần", "q-summary"]);
+  qtLacks(questionSummaryHtml({ days: 1, bothDaily: 1, bothPick: 0, samePick: 0 }), ["Cùng chọn"]);
+  assertEqual(questionSummaryHtml({ days: 0, bothDaily: 0, bothPick: 0, samePick: 0 }), "");
+});
+
+test("question templates: home card", () => {
+  const html = questionHomeCardHtml({ text: "Điều gì làm bạn cười?", line: "Hai đứa chưa ai trả lời" });
+  qtHas(html, ['class="otd-row question-home-card"', "Câu hỏi hôm nay", "Điều gì làm bạn cười?", "Hai đứa chưa ai trả lời", "<svg",
+    'aria-label="Câu hỏi hôm nay: Điều gì làm bạn cười?. Hai đứa chưa ai trả lời"']);
+  const evil = questionHomeCardHtml({ text: QT_EVIL, line: QT_EVIL });
+  qtLacks(evil, ["<img"]);
+  qtHas(evil, ["&lt;img"]);
+  [html, evil].forEach((out) => {
+    assertEqual(/<[a-z][^>]*\son[a-z]+\s*=/i.test(out.replace(/"[^"]*"/g, '""')), false, "no handler attribute");
+    assertEqual(out.indexOf("style="), -1);
+    assertEqual(/<button(?:(?!<\/button>)[\s\S])*<button/.test(out), false, "nested buttons");
+    assertEqual(QT_PICTO.test(out), false);
+  });
+});

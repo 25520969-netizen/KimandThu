@@ -79,5 +79,107 @@
     text: text
   })));
 
+  // "Bạn chọn gì?": each pair is shown as "<a> hay <b>?". Appended to only, like the daily questions.
+  const PICK_PAIRS = [
+    ["Đi biển", "Đi núi"],
+    ["Nấu ăn ở nhà", "Đi ăn ngoài"],
+    ["Xem phim cả ngày", "Dạo phố cả ngày"],
+    ["Dậy sớm đón bình minh", "Ngủ nướng đến trưa"],
+    ["Cà phê buổi sáng", "Trà buổi tối"],
+    ["Đi chơi xa cuối tuần", "Ở nhà thật thư thả"],
+    ["Nhận một lá thư tay", "Nhận một bài hát tặng riêng"],
+    ["Ăn đồ ngọt", "Ăn đồ mặn"],
+    ["Mùa hè nắng", "Mùa đông se lạnh"],
+    ["Cắm trại ngoài trời", "Nghỉ ở khách sạn nhỏ"],
+    ["Đi xe máy dạo phố", "Đi bộ chậm rãi"],
+    ["Chơi trò chơi cùng nhau", "Xem phim cùng nhau"],
+    ["Một bữa tối nến lung linh", "Một buổi picnic ngoài công viên"],
+    ["Biết trước bất ngờ", "Được bất ngờ thật sự"],
+    ["Hẹn hò ở nơi mới", "Quay lại quán quen"],
+    ["Nghe nhạc sôi động", "Nghe nhạc nhẹ nhàng"],
+    ["Làm vườn nhỏ trên ban công", "Nuôi một bé mèo"],
+    ["Tự tay làm quà", "Cùng nhau đi chọn quà"],
+    ["Chụp thật nhiều ảnh", "Chỉ ngắm và nhớ trong lòng"],
+    ["Đi du lịch trong nước", "Đi du lịch nước ngoài"],
+    ["Một cái ôm thật chặt", "Một cái nắm tay thật lâu"],
+    ["Ăn sáng thật muộn", "Ăn khuya thật vui"],
+    ["Tập thể dục cùng nhau", "Nằm dài đọc sách cùng nhau"],
+    ["Trang trí nhà theo mùa", "Giữ căn nhà đơn giản"],
+    ["Đi chợ sớm cùng nhau", "Đặt đồ ăn về nhà"],
+    ["Ngắm sao đêm", "Ngắm hoàng hôn"],
+    ["Học một món mới", "Học một điệu nhảy mới"],
+    ["Cùng nhau dọn nhà", "Cùng nhau đi mua sắm"],
+    ["Nhắn tin cả ngày", "Gặp nhau cuối ngày"],
+    ["Đi xem hòa nhạc", "Đi xem triển lãm"],
+    ["Uống nước ép trái cây", "Uống sinh tố"],
+    ["Một chuyến đi bất chợt", "Một chuyến đi lên kế hoạch kỹ"],
+    ["Nhớ ngày kỷ niệm bằng bó hoa", "Nhớ ngày kỷ niệm bằng bữa tối ngon"],
+    ["Mưa rơi ngoài cửa sổ", "Nắng vàng ngoài cửa sổ"],
+    ["Cùng nhau trồng một cái cây", "Cùng nhau viết một cuốn nhật ký"],
+    ["Ăn bánh mì buổi sáng", "Ăn phở buổi sáng"],
+    ["Hát karaoke cùng nhau", "Nhảy múa trong phòng khách"],
+    ["Nhà gần biển", "Nhà gần rừng thông"],
+    ["Ngồi quán vỉa hè", "Ngồi quán có máy lạnh"],
+    ["Chụp ảnh cùng nhau mỗi tháng", "Viết một dòng nhật ký mỗi tuần"]
+  ];
+
+  const PICK_QUESTIONS = freezeAll(PICK_PAIRS.map((pair, index) => ({
+    id: "p-" + String(index + 1).padStart(3, "0"),
+    a: pair[0],
+    b: pair[1]
+  })));
+
+  const TRUTH_TEXTS = [
+    "Lần đầu gặp, bạn để ý điều gì ở người kia trước tiên?",
+    "Điều gì ở người kia khiến bạn thấy bình yên nhất?",
+    "Bạn từng lo lắng điều gì khi mới quen người kia?",
+    "Khoảnh khắc nào bạn muốn giữ lại mãi trong trí nhớ?",
+    "Bạn thích nhất điều gì trong cách người kia chăm sóc bạn?",
+    "Có điều nhỏ nào người kia làm mà bạn thầm cảm ơn không?",
+    "Bạn mong hai đứa sẽ cùng làm gì vào năm sau?",
+    "Bữa ăn nào cùng người kia khiến bạn nhớ nhất?",
+    "Bạn thấy mình thay đổi thế nào kể từ khi có người kia?",
+    "Bạn muốn người kia hiểu thêm điều gì về bạn?",
+    "Nơi nào bạn muốn người kia dẫn bạn đến một lần?",
+    "Điều gì khiến bạn bật cười mỗi khi nghĩ đến người kia?",
+    "Bạn đã từng muốn nói lời cảm ơn nào mà chưa kịp nói?",
+    "Món quà nào từ người kia bạn giữ gìn nhất?",
+    "Bạn thấy hai đứa giống nhau ở điểm nào nhất?",
+    "Một ngày trọn vẹn với người kia, bạn muốn làm gì?",
+    "Bạn thích nghe người kia gọi bạn bằng cái tên nào nhất?",
+    "Điều gì ở hai đứa mà bạn muốn giữ nguyên mãi?",
+    "Bạn tự hào nhất về điều gì mà hai đứa đã cùng vượt qua?",
+    "Nếu viết một câu cho người kia lúc này, bạn sẽ viết gì?"
+  ];
+
+  const DARE_TEXTS = [
+    "Nhìn vào mắt người kia và kể ba điều bạn biết ơn người ấy.",
+    "Ôm người kia thật chặt trong mười giây.",
+    "Hát một đoạn bài hát yêu thích tặng người kia.",
+    "Viết một tin nhắn ngắn đáng yêu rồi đọc to cho người kia nghe.",
+    "Massage vai cho người kia trong hai phút.",
+    "Kể lại buổi hẹn đầu tiên bằng giọng của một người dẫn chuyện.",
+    "Khen người kia ba điều khác nhau mà bạn chưa từng nói.",
+    "Vẽ chân dung người kia trong một phút, xấu đẹp không quan trọng.",
+    "Nhảy một điệu thật ngố cùng người kia.",
+    "Pha một thức uống nhỏ cho người kia.",
+    "Làm một cử chỉ trái tim bằng tay và giữ trong năm giây.",
+    "Kể một kỷ niệm vui của hai đứa trong ba câu.",
+    "Nắm tay người kia và ước một điều cho hai đứa.",
+    "Đọc to một câu thật dễ thương bằng giọng em bé.",
+    "Cùng nhau chụp một tấm ảnh với biểu cảm hài hước nhất.",
+    "Bắt chước dáng đi của người kia cho người ấy xem.",
+    "Nói lời chúc ngủ ngon thật dịu dàng như thể trời đã khuya.",
+    "Đặt cho người kia một biệt danh mới thật đáng yêu.",
+    "Cùng nhau kể ba điều mong chờ trong tuần này.",
+    "Viết một lời hứa nhỏ cho người kia lên một mẩu giấy."
+  ];
+
+  const TRUTH_CARDS = freezeAll(TRUTH_TEXTS.map((text, index) => ({ id: "t-" + String(index + 1).padStart(3, "0"), text: text })));
+  const DARE_CARDS = freezeAll(DARE_TEXTS.map((text, index) => ({ id: "d-" + String(index + 1).padStart(3, "0"), text: text })));
+
   root.DAILY_QUESTIONS = DAILY_QUESTIONS;
+  root.PICK_QUESTIONS = PICK_QUESTIONS;
+  root.TRUTH_CARDS = TRUTH_CARDS;
+  root.DARE_CARDS = DARE_CARDS;
 })(typeof window !== "undefined" ? window : this);
