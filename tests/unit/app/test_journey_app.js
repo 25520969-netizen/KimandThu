@@ -283,3 +283,136 @@ test("initDates: the calendar starts next to Hẹn hò and a failure only emptie
   assertEqual(broken.calendar, null);
   assertTrue(broken.dates instanceof DatesController, "dates survive");
 });
+
+// ---------- job 2 M3: special days sync integration ----------
+
+function jaDaysInst(extra) {
+  const inst = jaDatesInst();
+  inst.specialDaysBackendReady = false;
+  inst.calendar = {
+    mergePulled: () => { inst.jaLog.dayMerged = (inst.jaLog.dayMerged || 0) + 1; },
+    unsyncedPayloads: () => [],
+    orphanPendingPayloads: () => [],
+    markSynced: () => {}
+  };
+  return Object.assign(inst, extra || {});
+}
+
+asyncTest("applySpecialDaysData: an old backend without the key keeps the flag false and merges nothing", async () => {
+  const inst = jaDaysInst();
+  await inst.applySpecialDaysData({ isAuth: true, since: 0, datePlans: [], dateIdeas: [], deleted: { datePlans: [], dateIdeas: [] } });
+  assertEqual(inst.specialDaysBackendReady, false);
+  assertEqual(inst.jaLog.dayMerged || 0, 0);
+  assertEqual(inst.jaLog.saved, []);
+  assertEqual(inst.jaLog.flushed, 0);
+});
+
+asyncTest("applySpecialDaysData: the key sets and saves the flag once, merges once and flushes once", async () => {
+  const inst = jaDaysInst();
+  await inst.applySpecialDaysData({ isAuth: true, since: 5, specialDays: [], deleted: { specialDays: [] } });
+  assertEqual(inst.specialDaysBackendReady, true);
+  assertEqual(inst.jaLog.saved, [["journey_special_days_backend_v1", true]]);
+  assertEqual(inst.jaLog.dayMerged, 1);
+  assertEqual(inst.jaLog.flushed, 1);
+  await inst.applySpecialDaysData({ isAuth: true, since: 5, specialDays: [] });
+  assertEqual(inst.jaLog.flushed, 1, "no extra flush once ready");
+  assertEqual(inst.jaLog.saved.length, 1, "flag saved only on change");
+  await inst.applySpecialDaysData({ isAuth: true, since: 5, datePlans: [], dateIdeas: [] });
+  assertEqual(inst.specialDaysBackendReady, false, "a pull without the key turns it off");
+  assertEqual(inst.jaLog.saved, [["journey_special_days_backend_v1", true], ["journey_special_days_backend_v1", false]]);
+  assertEqual(inst.jaLog.dayMerged, 2);
+});
+
+asyncTest("applySpecialDaysData: a guest response or a missing calendar changes nothing", async () => {
+  const inst = jaDaysInst();
+  await inst.applySpecialDaysData({ isAuth: false, since: 0, specialDays: [] });
+  assertEqual([inst.specialDaysBackendReady, inst.jaLog.dayMerged || 0, inst.jaLog.saved], [false, 0, []]);
+  inst.calendar = null;
+  await inst.applySpecialDaysData({ isAuth: true, since: 0, specialDays: [] });
+  assertEqual([inst.specialDaysBackendReady, inst.jaLog.saved], [false, []]);
+});
+
+asyncTest("applySpecialDaysData: no deadlock while syncReady never resolves; unsynced payloads are enqueued directly", async () => {
+  const inst = jaDaysInst({ syncReady: new Promise(() => {}) });
+  inst.calendar.unsyncedPayloads = () => [{ type: "special_day", id: "day-1" }];
+  await inst.applySpecialDaysData({ isAuth: true, since: 0, specialDays: [] });
+  assertEqual(inst.jaLog.enqueued, ["special_day:day-1"]);
+  assertEqual(inst.jaLog.sent, 0);
+});
+
+asyncTest("initSync: the real gate holds special days back until specialDaysBackendReady", async () => {
+  const inst = Object.create(JourneyAppClass.prototype);
+  const jaSdSent = [];
+  Object.assign(inst, { config: { apiUrl: "" }, memories: [], places: [], renderTimeline: noop, showToast: noop,
+    dates: null, calendar: null, isAuthenticated: true,
+    postToBackend: (p) => { jaSdSent.push(p); return Promise.resolve({ status: "success" }); } });
+  await inst.initSync();
+  inst.datesBackendReady = true;
+  inst.specialDaysBackendReady = false;
+  await inst.syncEngine.enqueue("date_plan:plan-1", { type: "date_plan", id: "plan-1" });
+  await inst.syncEngine.enqueue("special_day:day-1", { type: "special_day", id: "day-1" });
+  await inst.syncEngine.flush();
+  assertEqual(jaSdSent.map((p) => p.id), ["plan-1"]);
+  assertEqual(inst.syncEngine.keys(), ["special_day:day-1"]);
+  inst.specialDaysBackendReady = true;
+  await inst.syncEngine.flush();
+  assertEqual(jaSdSent.map((p) => p.id), ["plan-1", "day-1"]);
+  assertEqual(inst.syncEngine.keys(), []);
+});
+
+asyncTest("applyPulledData: a gated special_day upsert whose id the server has survives the first pull with specialDays and is sent", async () => {
+  const inst = jaDaysInst({ isAuthenticated: true, mergeMemories: noop, mergePlaces: noop, mergePeriod: noop });
+  const jaSdSent = [];
+  inst.syncEngine = new SyncEngine({
+    store: createMemoryOutboxStore(), now: () => 0,
+    send: (p) => { jaSdSent.push(p); return Promise.resolve({ status: "success" }); },
+    canSend: (e) => !isSpecialDayOutboxKey(e.key) || inst.specialDaysBackendReady === true
+  });
+  await inst.syncEngine.enqueue("special_day:day-1", { type: "special_day", id: "day-1", title: "Mới" });
+  await inst.syncEngine.flush();
+  assertEqual(jaSdSent, [], "gated");
+  await inst.applyPulledData({
+    isAuth: true, since: 5, serverTime: 10000, memories: [], places: [], datePlans: [], dateIdeas: [],
+    specialDays: [{ id: "day-1", title: "Cũ", updatedAt: 9000 }],
+    deleted: { memories: [], places: [], datePlans: [], dateIdeas: [], specialDays: [] }
+  });
+  await inst.syncEngine.flush();
+  assertEqual(inst.specialDaysBackendReady, true);
+  assertEqual(jaSdSent.map((p) => [p.type, p.id, p.title]), [["special_day", "day-1", "Mới"]]);
+  assertEqual(inst.syncEngine.keys(), []);
+});
+
+asyncTest("restoreQueuedState: date orphans, then special-day orphans, then memories", async () => {
+  const calls = [];
+  const inst = jaDaysInst({ memories: [{ id: "m1", syncState: "pending" }], places: [], renderTimeline: noop });
+  inst.dates.orphanPendingPayloads = () => [{ type: "date_plan", id: "plan-1" }];
+  inst.calendar.orphanPendingPayloads = () => [{ type: "special_day", id: "day-1" }];
+  inst.syncEngine.getEntry = () => null;
+  inst.syncEngine.enqueue = async (key) => { calls.push(key); };
+  inst.queueMemory = async () => { calls.push("memory"); };
+  await inst.restoreQueuedState();
+  assertEqual(calls, ["date_plan:plan-1", "special_day:day-1", "memory"]);
+});
+
+test("handleWriteConfirmed: a confirmed special_day marks the day synced; a delete does not", () => {
+  const marked = [];
+  const inst = Object.create(JourneyAppClass.prototype);
+  inst.memories = [];
+  inst.places = [];
+  inst.dates = null;
+  inst.calendar = { markSynced: (id) => marked.push(id) };
+  inst.handleWriteConfirmed({ payload: { type: "special_day", id: "day-1" } }, { status: "success" });
+  inst.handleWriteConfirmed({ payload: { type: "delete_special_day", id: "day-2" } }, { status: "success" });
+  assertEqual(marked, ["day-1"]);
+});
+
+test("initSync gate also uses isSpecialDayOutboxKey; applyPulledData calls applySpecialDaysData after applyDatesData", () => {
+  const start = journeyAppSource.indexOf("async initSync()");
+  const slice = journeyAppSource.slice(start, journeyAppSource.indexOf("async purgeRetiredOutbox()"));
+  assertTrue(slice.indexOf("isDatesOutboxKey") !== -1, "isDatesOutboxKey");
+  assertTrue(slice.indexOf("isSpecialDayOutboxKey") !== -1, "isSpecialDayOutboxKey");
+  const pStart = journeyAppSource.indexOf("async applyPulledData(data)");
+  const pSlice = journeyAppSource.slice(pStart, journeyAppSource.indexOf("rememberTombstones(", pStart));
+  const dates = pSlice.indexOf("await this.applyDatesData(data);");
+  assertTrue(dates > 0 && pSlice.indexOf("await this.applySpecialDaysData(data);") > dates, "order");
+});

@@ -72,6 +72,7 @@ const TEST_FILES = [
   "tests/unit/adapters/test_dates_store.js",
   "tests/unit/backend/test_apps_script.js",
   "tests/unit/backend/test_apps_script_dates.js",
+  "tests/unit/backend/test_apps_script_special_days.js",
   "tests/unit/ui/test_icons.js",
   "tests/unit/ui/test_petal_canvas.js",
   "tests/unit/ui/test_templates.js",

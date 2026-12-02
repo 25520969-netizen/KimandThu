@@ -186,3 +186,70 @@ test("CalendarController home cards: due reminders, guests and opening Lịch", 
   t.app.isAuthenticated = false;
   assertEqual(t.ctrl.homeReminders(), []);
 });
+
+// ---------- sync (M3) ----------
+
+function ccSyncDay(id, extra) {
+  return Object.assign({ id: id, title: "Ngày " + id, kind: "other", date: "2026-12-22", repeat: "yearly", remindDays: 7,
+    note: "", createdAt: 1000, updatedAt: 1000 }, extra || {});
+}
+
+function ccSyncController(days, appExtra) {
+  const store = createDatesStore(null);
+  store.saveSpecialDays(days || []);
+  const sent = [];
+  const app = ccApp(Object.assign({ pendingIds: [], sendToBackend(p) { sent.push(p); return Promise.resolve(); } }, appExtra || {}));
+  app.pendingIdsFor = (prefix) => (prefix === "special_day" ? app.pendingIds : []);
+  const ctrl = new CalendarController({ app: app, store: store, now: () => new Date(2026, 11, 19, 10, 0), random: () => 0, doc: null });
+  ctrl.init();
+  return { ctrl: ctrl, app: app, store: store, sent: sent };
+}
+
+test("CalendarController sync: mergePulled adds server days and applies and remembers tombstones", () => {
+  const t = ccSyncController([ccSyncDay("day-1"), ccSyncDay("day-2")]);
+  t.ctrl.mergePulled({ specialDays: [ccSyncDay("day-3", { title: "Từ máy kia" })], deleted: { specialDays: ["day-2"] } });
+  assertEqual(t.ctrl.specialDays.map((d) => d.id), ["day-1", "day-3"]);
+  assertEqual(t.store.loadSpecialDays().items.map((d) => d.id), ["day-1", "day-3"]);
+  assertEqual(t.store.loadDeletedIds("day"), ["day-2"]);
+  assertEqual(t.ctrl.deletedDayIds, ["day-2"]);
+});
+
+test("CalendarController sync: mergePulled keeps pending outbox days and ignores upserts of pending deletes", () => {
+  const t = ccSyncController([ccSyncDay("day-1", { title: "Local", syncState: "pending" }), ccSyncDay("day-2")]);
+  t.app.pendingIds = ["day-1"];
+  t.ctrl.pendingDeleteDayIds.add("day-9");
+  t.ctrl.mergePulled({ specialDays: [ccSyncDay("day-1", { title: "Server" }), ccSyncDay("day-9")] });
+  assertEqual(t.ctrl.specialDays.map((d) => [d.id, d.title]), [["day-1", "Local"], ["day-2", "Ngày day-2"]]);
+  t.ctrl.mergePulled({});
+  assertEqual(t.ctrl.specialDays.length, 2, "works without deleted or specialDays keys");
+});
+
+test("CalendarController sync: markSynced removes syncState and saves", () => {
+  const t = ccSyncController([ccSyncDay("day-1", { syncState: "pending" })]);
+  t.ctrl.markSynced("day-1");
+  assertEqual("syncState" in t.ctrl.specialDays[0], false);
+  assertEqual("syncState" in t.store.loadSpecialDays().items[0], false);
+  t.ctrl.markSynced("day-unknown");
+  assertEqual(t.ctrl.specialDays.length, 1);
+});
+
+test("CalendarController sync: orphan and unsynced payloads", () => {
+  const t = ccSyncController([ccSyncDay("day-1", { syncState: "pending" }), ccSyncDay("day-2", { syncState: "pending" }), ccSyncDay("day-3")]);
+  assertEqual(t.ctrl.orphanPendingPayloads(new Set(["special_day:day-1"])), [specialDayPayload(t.ctrl.specialDays[1])]);
+  const unsynced = t.ctrl.unsyncedPayloads({ specialDays: [ccSyncDay("day-1")], deleted: { specialDays: [] } });
+  assertEqual(unsynced.map((p) => p.id), ["day-2", "day-3"]);
+  assertEqual(unsynced[0].type, "special_day");
+  assertEqual(t.ctrl.unsyncedPayloads({}).map((p) => p.id), ["day-1", "day-2", "day-3"]);
+});
+
+test("CalendarController sync: queueRecord and queueDelete send through the app", () => {
+  const t = ccSyncController([]);
+  const day = ccSyncDay("day-1", { syncState: "pending" });
+  t.ctrl.queueRecord(day);
+  t.ctrl.queueDelete("day-1");
+  assertEqual(t.sent, [specialDayPayload(day), { type: "delete_special_day", id: "day-1" }]);
+  const quiet = ccSyncController([], { sendToBackend: undefined });
+  let threw = false;
+  try { quiet.ctrl.queueRecord(day); quiet.ctrl.queueDelete("day-1"); } catch (e) { threw = true; }
+  assertEqual(threw, false);
+});

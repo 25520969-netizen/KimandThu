@@ -100,3 +100,27 @@ test("isConfirmedByServer: BUG-02 a pull never confirms a date upsert; date dele
   assertEqual(isConfirmedByServer(B02_e({ type: "memory", id: "m1" }), B02_pulled), true, "memory");
   assertEqual(isConfirmedByServer(B02_e({ type: "place", id: "p1" }), B02_pulled), true, "place");
 });
+
+test("outboxKey: special day types share one key (job 2 M3)", () => {
+  assertEqual(outboxKey({ type: "special_day", id: "day-1" }), "special_day:day-1");
+  assertEqual(outboxKey({ type: "delete_special_day", id: "day-1" }), "special_day:day-1");
+});
+
+test("isSpecialDayOutboxKey: only special day keys; isDatesOutboxKey ignores them (job 2 M3)", () => {
+  assertTrue(isSpecialDayOutboxKey("special_day:day-1"));
+  ["special_dayx:1", "date_plan:p", "memory:m1", "period", ""].forEach((k) => assertEqual(isSpecialDayOutboxKey(k), false, k));
+  assertEqual(isDatesOutboxKey("special_day:day-1"), false);
+});
+
+test("isConfirmedByServer: a pull never confirms a special day upsert; deletes by tombstone (job 2 M3)", () => {
+  const SP_e = (payload) => ({ payload: payload });
+  const SP_pulled = { specialDays: [{ id: "day-1", updatedAt: 99999999999999 }], deleted: { specialDays: ["day-2"] } };
+  assertEqual(isConfirmedByServer(SP_e({ type: "special_day", id: "day-1" }), SP_pulled), false, "special_day");
+  assertEqual(isConfirmedByServer(SP_e({ type: "delete_special_day", id: "day-2" }), SP_pulled), true, "delete_special_day");
+  assertEqual(isConfirmedByServer(SP_e({ type: "delete_special_day", id: "day-1" }), SP_pulled), false, "delete not tombstoned");
+  const SP_old = { memories: [], places: [], datePlans: [], dateIdeas: [], deleted: { memories: [], places: [], datePlans: [], dateIdeas: [] } };
+  ["special_day", "delete_special_day"].forEach((type) => {
+    assertEqual(isConfirmedByServer(SP_e({ type: type, id: "x" }), SP_old), false, type + " old backend");
+    assertEqual(isConfirmedByServer(SP_e({ type: type, id: "x" }), {}), false, type + " empty");
+  });
+});

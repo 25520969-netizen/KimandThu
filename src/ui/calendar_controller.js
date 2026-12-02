@@ -2,8 +2,8 @@
  * Lịch tab: month calendar of date plans, Moments, love milestones and special days, plus the selected day's agenda
  * and the special-day list/sheet. Reads plans (DatesController), memories and the love start date (app); owns the
  * special days (local-first, saved to the dates store before anything else).
- * Depends on: calendar_month.js, calendar_templates.js, special_days.js, milestones.js, formatLocalDate,
- * vi_format.js, confirmSheet, actionMenu.
+ * Depends on: calendar_month.js, calendar_templates.js, special_days.js, milestones.js, sync_merge.js,
+ * formatLocalDate, vi_format.js, confirmSheet, actionMenu.
  */
 (function (root) {
   "use strict";
@@ -59,13 +59,66 @@
       return prefix + "-" + this.now().getTime() + "-" + Math.floor(this.random() * ID_RANDOM_RANGE).toString(36);
     }
 
-    /** Sync seam: filled in by the sync milestone; local only for now. */
+    /** Queues the day's payload in the app's outbox. Resolves at once when the app has no sync (sendToBackend). */
     queueRecord(record) {
-      return Promise.resolve(record);
+      if (typeof this.app.sendToBackend !== "function") return Promise.resolve();
+      return this.app.sendToBackend(root.specialDayPayload(record));
     }
 
     queueDelete(id) {
-      return Promise.resolve(id);
+      if (typeof this.app.sendToBackend !== "function") return Promise.resolve();
+      return this.app.sendToBackend({ type: "delete_special_day", id: id });
+    }
+
+    // ---------- special days: pulled data, confirmations, orphans ----------
+
+    rememberDeletedDayIds(ids) {
+      const fresh = ids.map(String).filter((id) => !this.deletedDayIds.includes(id));
+      if (!fresh.length) return;
+      this.deletedDayIds = this.deletedDayIds.concat(fresh);
+      this.store.saveDeletedIds("day", this.deletedDayIds);
+    }
+
+    deltaOptions() {
+      return {
+        pendingIds: typeof this.app.pendingIdsFor === "function" ? this.app.pendingIdsFor("special_day") : [],
+        tombstones: this.deletedDayIds.concat(Array.from(this.pendingDeleteDayIds))
+      };
+    }
+
+    /** Applies the server's special-day upserts and tombstones; pending and locally deleted days win. */
+    mergePulled(data) {
+      const serverDeleted = (data.deleted || {}).specialDays || [];
+      this.rememberDeletedDayIds(serverDeleted);
+      const merged = root.applyDelta(this.specialDays, { upserts: data.specialDays || [], deletedIds: serverDeleted }, this.deltaOptions());
+      if (!merged.changed || !this.store.saveSpecialDays(merged.items)) return;
+      this.specialDays = merged.items;
+      this.refresh();
+    }
+
+    markSynced(id) {
+      const target = this.specialDays.find((d) => d.id === id);
+      if (!target || !("syncState" in target)) return;
+      const record = Object.assign({}, target);
+      delete record.syncState;
+      const next = this.specialDays.map((d) => (d === target ? record : d));
+      if (!this.store.saveSpecialDays(next)) return;
+      this.specialDays = next;
+      this.refresh();
+    }
+
+    /** Payloads of pending days whose outbox entry was lost (e.g. made before sync existed). */
+    orphanPendingPayloads(queuedKeys) {
+      return this.specialDays
+        .filter((d) => d.syncState === "pending" && !queuedKeys.has(DAY_UNDO_KEY_PREFIX + d.id))
+        .map(root.specialDayPayload);
+    }
+
+    /** After a full pull: payloads of local days the server has never seen. */
+    unsyncedPayloads(data) {
+      const serverDeleted = (data.deleted || {}).specialDays || [];
+      return root.findUnsyncedLocal(this.specialDays, data.specialDays || [], serverDeleted, this.deltaOptions())
+        .map(root.specialDayPayload);
     }
 
     commitDays(next, changed) {

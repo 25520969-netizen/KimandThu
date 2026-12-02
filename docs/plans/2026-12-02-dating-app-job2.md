@@ -442,10 +442,10 @@ Ends with: special days queue in the outbox and sync through the `Dates` sheet (
 - `isConfirmedByServer`: `delete_special_day` → `(deleted.specialDays || []).map(String).includes(id)`; `special_day` → always `false` (only the send reply confirms an upsert, the BUG-02 rule at `:75-76`).
 
 **Steps**
-- [ ] Tests: both outbox keys; `isSpecialDayOutboxKey` true for `"special_day:day-1"`, false for `"special_dayx:1"`, `"date_plan:p"`, `"memory:m1"`, `"period"`, `""`; `isDatesOutboxKey("special_day:day-1") === false`; `isConfirmedByServer` is `false` for a `special_day` whose id is in `pulled.specialDays`, `true` for a `delete_special_day` whose id is in `deleted.specialDays`, and `false` for both types with an old-backend pull (no `specialDays` keys) and with `{}`.
-- [ ] Run TEST → expect FAIL.
-- [ ] Implement.
-- [ ] Run TEST → `<n> passed, 0 failed`, `exit=0`; every existing `test_sync_policy.js` test is unchanged.
+- [x] Tests: both outbox keys; `isSpecialDayOutboxKey` true for `"special_day:day-1"`, false for `"special_dayx:1"`, `"date_plan:p"`, `"memory:m1"`, `"period"`, `""`; `isDatesOutboxKey("special_day:day-1") === false`; `isConfirmedByServer` is `false` for a `special_day` whose id is in `pulled.specialDays`, `true` for a `delete_special_day` whose id is in `deleted.specialDays`, and `false` for both types with an old-backend pull (no `specialDays` keys) and with `{}`.
+- [x] Run TEST → expect FAIL.
+- [x] Implement.
+- [x] Run TEST → `<n> passed, 0 failed`, `exit=0`; every existing `test_sync_policy.js` test is unchanged.
 
 **Done when:** TEST passes.
 
@@ -461,7 +461,7 @@ Ends with: special days queue in the outbox and sync through the `Dates` sheet (
 - GET (authenticated) keys in this order: `…, "deleted", "datePlans", "dateIdeas", "specialDays"`; `deleted`: `"memories", "places", "datePlans", "dateIdeas", "specialDays"`. Guest GET is unchanged.
 
 **Steps**
-- [ ] Write `test_apps_script_special_days.js` (fake data; `const GS_PASS = { passcode: "correct-horse-battery" }`; a `GS_DAY(id, extra)` payload builder):
+- [x] Write `test_apps_script_special_days.js` (fake data; `const GS_PASS = { passcode: "correct-horse-battery" }`; a `GS_DAY(id, extra)` payload builder):
   1. Upsert twice → one row with Kind `"day"` and `Date` `"2026-12-22"`; an authenticated GET returns one `specialDays` item with `id`, `title`, `kind`, `date`, `repeat`, `remindDays`, `note`, `createdAt` as sent and a numeric `updatedAt > 0`.
   2. After a `special_day` write, the guest GET keys still equal the 8 keys of `test_apps_script_dates.js:45` and `deleted` the 2 keys of `:46`; the authenticated keys and `deleted` keys are as in Interfaces.
   3. `delete_special_day` → `success`, `deletedId`; GET lists it in `deleted.specialDays` and not in `specialDays`; a later upsert returns `deleted: true` and stays deleted; `deleted.datePlans` and `deleted.dateIdeas` stay `[]`.
@@ -470,10 +470,10 @@ Ends with: special days queue in the outbox and sync through the `Dates` sheet (
   6. Sanitizing: `DataJson` has no passcode string, no `evil`, no `type`; title of 70 chars → 60, note of 250 → 200; kind `"evil"` → `"other"`; repeat `"weird"` → `"yearly"`; `remindDays: 5` → 7, `"3"` → 7, `-1` → -1; date `"19/12/2026"` → `""`; title `"=1+1"` → `Title` cell `"'=1+1"`, `DataJson.title` `"=1+1"`.
   7. A plan, an idea and a special day posted together → each comes back only under its own key (`datePlans`, `dateIdeas`, `specialDays`).
   8. A `day` row with corrupt `DataJson` is skipped without an error; the `Dates` header is still exactly `GD_DATES_HEADER` (`test_apps_script_dates.js:5`).
-- [ ] Apply E2.
-- [ ] Register; run TEST → expect FAIL.
-- [ ] Implement the backend changes.
-- [ ] Run TEST → `<n> passed, 0 failed`, `exit=0`; every other existing backend test is unchanged and green.
+- [x] Apply E2.
+- [x] Register; run TEST → expect FAIL.
+- [x] Implement the backend changes.
+- [x] Run TEST → `<n> passed, 0 failed`, `exit=0`; every other existing backend test is unchanged and green.
 
 **Done when:** TEST passes; `git diff -- google-apps-script.js | grep -c 'header: \["ID", "Kind"'` prints `0` (the `Dates` header line is untouched).
 
@@ -489,17 +489,17 @@ Ends with: special days queue in the outbox and sync through the `Dates` sheet (
 - App: `async applySpecialDaysData(data)` — the same shape as `applyDatesData` (`app.js:3404-3416`): return unless `data.isAuth === true` and `this.calendar`; `supported = Array.isArray(data.specialDays)`; save the flag only when it changes; when supported, `this.calendar.mergePulled(data)`, enqueue `unsyncedPayloads` with `enqueueDirect` when `data.since === 0`, and `flush()` once when the flag just became true. It never calls `sendToBackend` (the `syncReady` deadlock noted in the job-1 plan's Out of scope).
 
 **Steps**
-- [ ] Controller tests: `mergePulled` adds a server day, applies a server tombstone and remembers it, keeps a day whose id is pending in the outbox (`app.pendingIdsFor` stub), ignores a server upsert for an id in `pendingDeleteDayIds`, and works when `data.deleted` is missing; `markSynced` removes `syncState` and saves; `orphanPendingPayloads(new Set(["special_day:day-1"]))` returns only the other pending day's payload; `unsyncedPayloads` returns local days the server does not have; `queueRecord` / `queueDelete` call a stub `app.sendToBackend` with `specialDayPayload(record)` and `{ type: "delete_special_day", id }`.
-- [ ] App tests (on `Object.create(JourneyAppClass.prototype)`, as `test_journey_app.js:127-144`):
+- [x] Controller tests: `mergePulled` adds a server day, applies a server tombstone and remembers it, keeps a day whose id is pending in the outbox (`app.pendingIdsFor` stub), ignores a server upsert for an id in `pendingDeleteDayIds`, and works when `data.deleted` is missing; `markSynced` removes `syncState` and saves; `orphanPendingPayloads(new Set(["special_day:day-1"]))` returns only the other pending day's payload; `unsyncedPayloads` returns local days the server does not have; `queueRecord` / `queueDelete` call a stub `app.sendToBackend` with `specialDayPayload(record)` and `{ type: "delete_special_day", id }`.
+- [x] App tests (on `Object.create(JourneyAppClass.prototype)`, as `test_journey_app.js:127-144`):
   - `applySpecialDaysData`: an old backend (no key) keeps the flag `false` and merges nothing; the key sets and saves the flag once (`["journey_special_days_backend_v1", true]`), merges once and flushes once; a later pull without the key turns it off; a guest pull changes nothing; with `syncReady: new Promise(() => {})`, unsynced payloads are enqueued directly (no `sendToBackend`).
   - `initSync` with the real gate: `inst.config = { apiUrl: "" }`, `memories: []`, `places: []`, `renderTimeline`/`showToast` no-ops, `dates: null`, `calendar: null`, `postToBackend` replaced by a recorder that resolves `{ status: "success" }`; after `await inst.initSync()`, set `datesBackendReady = true`, `specialDaysBackendReady = false`, enqueue `date_plan:plan-1` and `special_day:day-1`, `await inst.syncEngine.flush()` → only the plan was sent and `special_day:day-1` is still queued; set `specialDaysBackendReady = true`, flush → the day is sent and the queue is empty. (`initSync` uses the memory outbox because the harness `window` has no `indexedDB`, `src/adapters/outbox_store.js:40-41`, and `syncFromBackend` returns at once on an empty `apiUrl`.)
   - `applyPulledData` end to end (the pattern of `test_journey_app.js:248-268`): a gated `special_day:day-1` upsert whose id the server already has survives the first pull that carries `specialDays: [...]` and is then sent.
   - `restoreQueuedState` order: with a dates stub returning a `date_plan` orphan, a calendar stub returning a `special_day` orphan and one pending memory, the calls are `date_plan…`, `special_day…`, then the memory.
   - `handleWriteConfirmed` for `special_day` calls `calendar.markSynced("day-1")`; `delete_special_day` does not.
   - Static: the `initSync(` slice still contains `isDatesOutboxKey` (existing test) and now also `isSpecialDayOutboxKey`; `applyPulledData` calls `applySpecialDaysData` after `applyDatesData`.
-- [ ] Run TEST → expect FAIL.
-- [ ] Implement.
-- [ ] Run TEST → `<n> passed, 0 failed`, `exit=0`; every existing `test_journey_app.js` test is unchanged and green.
+- [x] Run TEST → expect FAIL.
+- [x] Implement.
+- [x] Run TEST → `<n> passed, 0 failed`, `exit=0`; every existing `test_journey_app.js` test is unchanged and green.
 
 **Browser check** (not a step, never ticked; BC rule 8)
 - BC 5b, then couple mode with `apiUrl = ""` (BC step 4). Add a special day; `journeyApp.syncEngine.keys()` contains `"special_day:<id>"`; `journeyApp.specialDaysBackendReady` is `false`, so nothing is sent; the card shows "Chưa đồng bộ".
@@ -514,16 +514,16 @@ Ends with: special days queue in the outbox and sync through the `Dates` sheet (
 - Run: `sh scripts/bump_version.sh 7.8`
 
 **Steps**
-- [ ] Edit the README.
-- [ ] Run `sh scripts/bump_version.sh 7.8` → `Version set to 7.8`.
-- [ ] Run TEST → `<n> passed, 0 failed`, `exit=0`.
-- [ ] Run the guards and quote each output in the handoff note:
+- [x] Edit the README.
+- [x] Run `sh scripts/bump_version.sh 7.8` → `Version set to 7.8`.
+- [x] Run TEST → `<n> passed, 0 failed`, `exit=0`.
+- [x] Run the guards and quote each output in the handoff note:
   - `grep -c "manual redeploy required" README.md` → `2` (the job-1 paragraph and the new one).
   - `git diff 076c98e -- app.js | grep -E '^[-+].*apiUrl: "https'; echo "exit=$?"` → no line, `exit=1` (the default `apiUrl` is untouched).
   - `git diff 076c98e -- google-apps-script.js | grep -c 'header: \["ID", "Kind"'` → `0`.
   - `git diff 076c98e -- tests/ | grep -E '^-[^-]'` → exactly these 8 old lines and nothing else: `tests/run_tests.js:46` (`  "src/ui/dates_controller.js"`, which gained a trailing comma in Task 1.3), `test_icons.js:6` (`  "calendar", "star", "shuffle", "x-circle", "coin"];`), `test_static_assets.js:8` (`  "src/styles/moments.css", …, "src/styles/dates.css"];`), `:364` (`    "src/ui/date_templates.js": readText("src/ui/date_templates.js") };`), `:551` (the "three segments" title), `:554` (count `3`), `test_apps_script_dates.js:48` and `:49`.
   - `grep -c 'Xoá\|Huỷ' src/ui/calendar_templates.js src/ui/calendar_controller.js index.html` → `0` for each file.
-- [ ] In the handoff note, state that the Apps Script must be redeployed by hand for special days to sync (request constraint 6, `docs/room-autopilot/request-original.md:9`).
+- [x] In the handoff note, state that the Apps Script must be redeployed by hand for special days to sync (request constraint 6, `docs/room-autopilot/request-original.md:9`).
 
 **Done when:** TEST passes at version 7.8 and every guard prints its expected value.
 
@@ -573,3 +573,5 @@ Ends with: special days queue in the outbox and sync through the `Dates` sheet (
 - M2 Task 2.3 (coder): the Task 1.3 test "the FAB plans a date on the selected day" changed: `fabAction().label` now `"Thêm ngày đặc biệt"` (was `"Lên kế hoạch hẹn"`), and the `openPlanSheet` assertion now calls `planOnSelectedDay()` directly, because `fabAction().run()` opens the special-day sheet from M2 on (no-op with `doc: null`). Test title renamed accordingly.
 - M2 Tasks 2.3/2.4 (coder): `src/ui/calendar_controller.js` is now about 500 lines (plan: all special-day and home-card code in this file; the ~300-line guideline is exceeded). A split needs a new file not in the plan, so it is left for a later job.
 - M2 Task 2.3 (coder): `dayOccurrences(fromIso, toIso)` takes an optional range (default: the visible month) and `collect` passes its range, so `agendaEntry` for any day is right.
+- M3 Task 3.2 (coder): `test_apps_script_special_days.js` defines its own `GS_DATES_HEADER` (same 8 values as `GD_DATES_HEADER`) and a small `GS_PLAN` builder, because top-level `const` names of `test_apps_script_dates.js` are not visible to other test files under `jsc` (load error "Can't find variable: GD_PLAN"). Same assertions as planned.
+- M3 Task 3.3 (coder): the outbox key prefix of special days reuses the controller's existing `DAY_UNDO_KEY_PREFIX` (`"special_day:"`, identical to the outbox key) in `orphanPendingPayloads`; `deltaOptions()` also guards a missing `app.pendingIdsFor` (returns `[]`).

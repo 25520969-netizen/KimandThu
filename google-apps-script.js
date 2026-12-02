@@ -263,7 +263,7 @@ function handleTask_(ss, data) {
 }
 
 // ---------------------------------------------------------------------------
-// Hẹn hò: kế hoạch và ý tưởng (sheet Dates, tạo khi ghi lần đầu)
+// Hẹn hò: kế hoạch, ý tưởng và ngày đặc biệt (Kind "day") trong sheet Dates, tạo khi ghi lần đầu
 // DataJson là bản ghi đã lọc và là cột duy nhất app đọc lại; Title/Date chỉ để người xem sheet.
 // ---------------------------------------------------------------------------
 var DATES_WIDTH = 8;
@@ -272,6 +272,10 @@ var PLAN_CLAMP_ = { title: 80, placeName: 120, budget: 60, notes: 500, ideaTitle
 var IDEA_CLAMP_ = { title: 80, category: 20, budget: 20, note: 200, id: 64 };
 var DATE_PATTERN_ = /^\d{4}-\d{2}-\d{2}$/;
 var TIME_PATTERN_ = /^([01]\d|2[0-3]):[0-5]\d$/;
+var DAY_KINDS_ = ["birthday", "anniversary", "other"];
+var DAY_REPEATS_ = ["yearly", "once"];
+var DAY_REMINDERS_ = [-1, 0, 1, 3, 7, 14];
+var DAY_CLAMP_ = { title: 60, note: 200 };
 
 function clip_(value, max) {
   return String(value == null ? "" : value).slice(0, max);
@@ -331,15 +335,30 @@ function sanitizeIdea_(data) {
   };
 }
 
+/** Ngày đặc biệt: chỉ các khóa này vào DataJson (không passcode, không khóa lạ). */
+function sanitizeSpecialDay_(data) {
+  var date = String(data.date == null ? "" : data.date);
+  var remind = data.remindDays;
+  return {
+    title: clip_(data.title, DAY_CLAMP_.title),
+    kind: DAY_KINDS_.indexOf(data.kind) !== -1 ? data.kind : "other",
+    date: DATE_PATTERN_.test(date) ? date : "",
+    repeat: DAY_REPEATS_.indexOf(data.repeat) !== -1 ? data.repeat : "yearly",
+    remindDays: (typeof remind === "number" && DAY_REMINDERS_.indexOf(remind) !== -1) ? remind : 7,
+    note: clip_(data.note, DAY_CLAMP_.note),
+    createdAt: Number(data.createdAt) || 0
+  };
+}
+
 function handleDateRecord_(ss, data, kind) {
   var id = requireId_(data);
   var sheet = getSheet_(ss, SHEET_DEFS.dates);
   var row = findRow_(sheet, id);
   var old = readRow_(sheet, row, DATES_WIDTH);
   if (old && isTrue_(old[7])) return { status: "success", deleted: true, id: id };
-  var record = kind === "plan" ? sanitizePlan_(data) : sanitizeIdea_(data);
+  var record = kind === "plan" ? sanitizePlan_(data) : (kind === "day" ? sanitizeSpecialDay_(data) : sanitizeIdea_(data));
   writeRow_(sheet, row, [
-    id, kind, sheetText_(record.title || ""), kind === "plan" ? record.date : "", JSON.stringify(record),
+    id, kind, sheetText_(record.title || ""), kind === "idea" ? "" : record.date, JSON.stringify(record),
     old ? old[5] : (record.createdAt || Date.now()), Date.now(), false
   ]);
   return { status: "success", id: id };
@@ -365,7 +384,9 @@ var POST_HANDLERS = {
   date_plan: function (ss, d) { return handleDateRecord_(ss, d, "plan"); },
   delete_date_plan: function (ss, d) { return handleDeleteDateRecord_(ss, d, "plan"); },
   date_idea: function (ss, d) { return handleDateRecord_(ss, d, "idea"); },
-  delete_date_idea: function (ss, d) { return handleDeleteDateRecord_(ss, d, "idea"); }
+  delete_date_idea: function (ss, d) { return handleDeleteDateRecord_(ss, d, "idea"); },
+  special_day: function (ss, d) { return handleDateRecord_(ss, d, "day"); },
+  delete_special_day: function (ss, d) { return handleDeleteDateRecord_(ss, d, "day"); }
 };
 
 function doPost(e) {
@@ -451,7 +472,7 @@ function readPeriod_(ss) {
   };
 }
 
-var DATES_OUT_KEYS_ = { plan: "datePlans", idea: "dateIdeas" };
+var DATES_OUT_KEYS_ = { plan: "datePlans", idea: "dateIdeas", day: "specialDays" };
 
 /** Chỉ gọi khi đã xác thực. Dòng có DataJson hỏng hoặc Kind lạ bị bỏ qua. */
 function collectDates_(ss, since, out) {
@@ -492,8 +513,10 @@ function doGet(e) {
     out.period = readPeriod_(ss);
     out.datePlans = [];
     out.dateIdeas = [];
+    out.specialDays = [];
     out.deleted.datePlans = [];
     out.deleted.dateIdeas = [];
+    out.deleted.specialDays = [];
     collectDates_(ss, since, out);
   }
   return json_(out);

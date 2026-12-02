@@ -63,6 +63,8 @@ const TIMELINE_VIEW_KEY = "journey_timeline_view";
 const PERIOD_ALERT_SEEN_KEY = "journey_period_alert_seen_v1";
 // Hẹn hò: true khi backend đã trả datePlans/dateIdeas (đã triển khai bản mới) → mới gửi kế hoạch/ý tưởng
 const DATES_BACKEND_KEY = "journey_dates_backend_v1";
+// Ngày đặc biệt: true khi backend đã trả specialDays (đã triển khai bản Lịch) → mới gửi ngày đặc biệt
+const SPECIAL_DAYS_BACKEND_KEY = "journey_special_days_backend_v1";
 // Dữ liệu của chat và ghi chú hẹn giờ (đã gỡ): xóa khỏi máy khi khởi động
 const RETIRED_STORAGE_KEYS = ["journey_chat_messages_v1", "journey_notes_v1", "journey_chat_sender_v1", "journey_chat_sender_chosen_v1"];
 const DEFAULT_MEMORY_IDS = ["mem-1", "mem-2", "mem-3"];
@@ -173,6 +175,7 @@ class JourneyApp {
     this.syncCursor = Number(this.loadData(SYNC_CURSOR_KEY, 0)) || 0;
     this.syncEngine = null;
     this.datesBackendReady = this.loadData(DATES_BACKEND_KEY, false) === true;
+    this.specialDaysBackendReady = this.loadData(SPECIAL_DAYS_BACKEND_KEY, false) === true;
     this.isSyncing = false;
     this.pollTimer = null;
     this.lastActivityAt = Date.now();
@@ -3137,7 +3140,8 @@ class JourneyApp {
         onUnauthorized: () => { if (this.isAuthenticated) this.lockForRejectedPasscode(); },
         onRetry: (entry) => this.handleSyncRetry(entry),
         onChange: () => {},
-        canSend: (entry) => !isDatesOutboxKey(entry.key) || this.datesBackendReady === true
+        canSend: (entry) => (!isDatesOutboxKey(entry.key) || this.datesBackendReady === true)
+          && (!isSpecialDayOutboxKey(entry.key) || this.specialDaysBackendReady === true)
       });
       await this.syncEngine.load();
       await this.purgeRetiredOutbox();
@@ -3168,6 +3172,7 @@ class JourneyApp {
     const orphanMemories = this.memories.filter((m) => m.syncState === "pending" && !queued.has(`memory:${m.id}`));
     const orphanPlaces = this.places.filter((p) => p.syncState === "pending" && !queued.has(`place:${p.id}`));
     if (this.dates) for (const p of this.dates.orphanPendingPayloads(new Set(this.syncEngine.keys()))) await this.enqueueDirect(p);
+    if (this.calendar) for (const p of this.calendar.orphanPendingPayloads(new Set(this.syncEngine.keys()))) await this.enqueueDirect(p);
     for (const m of orphanMemories) await this.queueMemory(m);
     for (const p of orphanPlaces) await this.sendPlaceToBackend(p);
     this.renderTimeline();
@@ -3295,6 +3300,8 @@ class JourneyApp {
       this.renderPlaces();
     } else if ((p.type === "date_plan" || p.type === "date_idea") && this.dates) {
       this.dates.markSynced(p.type === "date_plan" ? "plan" : "idea", p.id);
+    } else if (p.type === "special_day" && this.calendar) {
+      this.calendar.markSynced(p.id);
     }
   }
 
@@ -3338,6 +3345,7 @@ class JourneyApp {
     this.mergePlaces(data.places || [], deleted.places || []);
     this.mergePeriod(data.period);
     await this.applyDatesData(data);
+    await this.applySpecialDaysData(data);
     if (data.since === 0 && this.isAuthenticated) await this.adoptUnsyncedLocal(data);
     if (Number.isFinite(Number(data.serverTime))) {
       this.syncCursor = Math.max(0, Number(data.serverTime) - SYNC_CURSOR_OVERLAP_MS);
@@ -3423,6 +3431,24 @@ class JourneyApp {
     if (!supported) return;
     this.dates.mergePulled(data);
     if (data.since === 0) for (const p of this.dates.unsyncedPayloads(data)) await this.enqueueDirect(p);
+    if (becameReady && this.syncEngine) this.syncEngine.flush();
+  }
+
+  /**
+   * Special days have their own gate: a backend deployed for Hẹn hò alone returns datePlans but answers "ignored"
+   * to special_day, and the engine would then drop the entry. Uses enqueueDirect, never sendToBackend (syncReady).
+   */
+  async applySpecialDaysData(data) {
+    if (data.isAuth !== true || !this.calendar) return;
+    const supported = Array.isArray(data.specialDays);
+    const becameReady = supported && this.specialDaysBackendReady !== true;
+    if (supported !== (this.specialDaysBackendReady === true)) {
+      this.specialDaysBackendReady = supported;
+      this.saveData(SPECIAL_DAYS_BACKEND_KEY, supported);
+    }
+    if (!supported) return;
+    this.calendar.mergePulled(data);
+    if (data.since === 0) for (const p of this.calendar.unsyncedPayloads(data)) await this.enqueueDirect(p);
     if (becameReady && this.syncEngine) this.syncEngine.flush();
   }
 
