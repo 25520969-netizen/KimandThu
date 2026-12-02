@@ -57,17 +57,30 @@
       '" aria-label="' + esc("Tiến độ: " + wish.title) + '"></progress><span class="t-meta wish-count__text">' + text + "</span>" + step + "</div>";
   }
 
-  function actionsHtml(wish) {
+  function memoryButtonHtml(memoryId) {
+    if (memoryId) return '<button type="button" class="btn btn--text wish-card__memory" data-action="wish-view-memory">Xem khoảnh khắc ›</button>';
+    return '<button type="button" class="btn btn--text wish-card__memory" data-action="wish-save-memory">Lưu thành khoảnh khắc</button>';
+  }
+
+  function planRowHtml(plan) {
+    if (!plan) return "";
+    const suffix = plan.status === "done" ? " · Đã xong" : (plan.status === "cancelled" ? " · Đã hủy" : "");
+    return '<button type="button" class="btn btn--text wish-card__plan" data-action="wish-open-plan">' +
+      root.icon("calendar", { size: STATUS_ICON_PX }) + "Buổi hẹn " + esc(root.formatWeekdayShort(plan.date)) + " " +
+      esc(root.formatDayMonth(plan.date)) + suffix + " ›</button>";
+  }
+
+  function actionsHtml(wish, memoryId) {
     if (wish.status !== "done") {
       return '<div class="wish-card__actions"><button type="button" class="btn btn--soft" data-action="wish-done">' +
         root.icon("check", { size: STATUS_ICON_PX }) + "Đã làm được</button></div>";
     }
     const day = wish.doneOn ? " · " + root.formatDateVi(wish.doneOn) : "";
     return '<div class="wish-card__actions"><span class="status status--success t-meta">' +
-      root.icon("check", { size: STATUS_ICON_PX }) + "Đã làm được" + day + "</span></div>";
+      root.icon("check", { size: STATUS_ICON_PX }) + "Đã làm được" + day + "</span>" + memoryButtonHtml(memoryId) + "</div>";
   }
 
-  /** @param {object} wish @param {{place: ({name: string, deleted: boolean}|null)}} opts */
+  /** @param {object} wish @param {{place: ({name: string, deleted: boolean}|null), memoryId?: string, plan?: ({date: string, status: string}|null)}} opts */
   function wishCardHtml(wish, opts) {
     const place = opts ? opts.place : null;
     const note = wish.note ? '<p class="wish-card__note hand clamp-2">“' + esc(wish.note) + "”</p>" : "";
@@ -77,7 +90,8 @@
       '<p class="t-meta muted wish-card__kind">' + esc(root.wishKindLabel(wish.kind)) + "</p></div>" +
       '<button type="button" class="icon-btn wish-card__more" data-action="wish-menu" aria-label="Thêm thao tác">' +
       root.icon("more", { size: MORE_ICON_PX }) + "</button></div>" +
-      note + tagsHtml(wish, place) + counterHtml(wish) + actionsHtml(wish) + "</article>";
+      note + tagsHtml(wish, place) + planRowHtml(opts ? opts.plan : null) + counterHtml(wish) +
+      actionsHtml(wish, opts ? opts.memoryId : "") + "</article>";
   }
 
   function emptyHtml(title, text, button) {

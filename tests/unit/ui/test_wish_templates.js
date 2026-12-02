@@ -78,3 +78,30 @@ test("wish templates: user text is escaped and output is clean", () => {
     assertEqual(/\p{Extended_Pictographic}/u.test(html), false, "emoji");
   });
 });
+
+test("wish templates: a done card links or offers a Moment, an open card neither", () => {
+  const done = wtWish({ status: "done", doneOn: "2026-12-01" });
+  const linked = wishCardHtml(done, { place: null, memoryId: "mem-1" });
+  assertTrue(linked.indexOf('data-action="wish-view-memory"') !== -1 && linked.indexOf("Xem khoảnh khắc ›") !== -1, "view memory");
+  assertEqual(linked.indexOf("wish-save-memory"), -1);
+  const unlinked = wishCardHtml(done, { place: null, memoryId: "" });
+  assertTrue(unlinked.indexOf('data-action="wish-save-memory"') !== -1 && unlinked.indexOf("Lưu thành khoảnh khắc") !== -1, "save memory");
+  const open = wishCardHtml(wtWish(), { place: null, memoryId: "mem-1" });
+  assertEqual([open.indexOf("wish-view-memory"), open.indexOf("wish-save-memory")], [-1, -1]);
+  [linked, unlinked].forEach((html) => {
+    assertEqual(/<button(?:(?!<\/button>)[\s\S])*<button/.test(html), false, "nested button");
+    assertEqual(html.indexOf("style="), -1);
+  });
+});
+
+test("wish templates: the plan row shows weekday, day, status and opens the plan", () => {
+  const row = (plan) => wishCardHtml(wtWish(), { place: null, plan: plan });
+  const planned = row({ date: "2026-12-26", status: "planned" });
+  assertTrue(planned.indexOf('data-action="wish-open-plan"') !== -1 && planned.indexOf("Buổi hẹn T7 26/12 ›") !== -1, "planned");
+  assertTrue(row({ date: "2026-12-26", status: "done" }).indexOf("Buổi hẹn T7 26/12 · Đã xong ›") !== -1, "done");
+  assertTrue(row({ date: "2026-12-26", status: "cancelled" }).indexOf("· Đã hủy ›") !== -1, "cancelled");
+  assertEqual(row(null).indexOf("wish-open-plan"), -1);
+  const html = planned;
+  assertEqual(/<button(?:(?!<\/button>)[\s\S])*<button/.test(html), false, "nested button");
+  assertEqual(/\p{Extended_Pictographic}/u.test(html), false, "emoji");
+});

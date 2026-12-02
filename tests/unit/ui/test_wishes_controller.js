@@ -182,3 +182,91 @@ test("WishesController: fab label and DOM methods without a document", () => {
   assertEqual(withDoc("wishes").isVisible(), true);
   assertEqual(withDoc("dates").isVisible(), false);
 });
+
+function wcMemoryApp(extra) {
+  const calls = { dialogs: [], details: [] };
+  const app = wcApp(Object.assign({
+    openMemoryDialog: (opts) => calls.dialogs.push(opts),
+    openMemoryDetail: (memory) => calls.details.push(memory)
+  }, extra || {}));
+  return { app: app, calls: calls };
+}
+
+test("WishesController: saveMemoryFor opens the Moment sheet prefilled and links the saved Moment", () => {
+  const made = wcMemoryApp();
+  const wish = wcWish({ status: "done", doneOn: "2026-12-01", note: "Mặc ấm" });
+  const ctrl = wcController({ app: made.app, wishes: [wish] });
+  ctrl.saveMemoryFor("w1");
+  assertEqual(made.calls.dialogs.length, 1);
+  assertEqual(made.calls.dialogs[0].prefill, momentPrefillFromWish(wish, [], "2026-12-19"));
+  made.calls.dialogs[0].onSaved({ id: "mem-9" });
+  assertEqual([ctrl.wishes[0].memoryId, ctrl.wishes[0].syncState, ctrl.queued.length], ["mem-9", "pending", 1]);
+});
+
+test("WishesController: completeWish marks done and optionally opens the Moment sheet", () => {
+  const made = wcMemoryApp();
+  const ctrl = wcController({ app: made.app, wishes: [wcWish(), wcWish({ id: "w2", createdAt: 2000 })] });
+  assertEqual(ctrl.completeWish("w1", true), true);
+  assertEqual([ctrl.wishes[0].status, made.calls.dialogs.length], ["done", 1]);
+  assertEqual(ctrl.completeWish("w2", false), true);
+  assertEqual([ctrl.wishes[1].status, made.calls.dialogs.length], ["done", 1]);
+  assertEqual(ctrl.completeWish("w1", true), false);
+  assertEqual(made.calls.dialogs.length, 1);
+});
+
+test("WishesController: linkedMemoryId and viewMemory use the live Moments", () => {
+  const wish = wcWish({ status: "done", doneOn: "2026-12-01", memoryId: "mem-9" });
+  const made = wcMemoryApp({ memories: [{ id: "mem-9" }] });
+  const ctrl = wcController({ app: made.app, wishes: [wish] });
+  assertEqual(ctrl.linkedMemoryId(wish), "mem-9");
+  ctrl.viewMemory("w1");
+  assertEqual(made.calls.details, [{ id: "mem-9" }]);
+  const gone = wcController({ app: wcMemoryApp({ memories: [] }).app, wishes: [wish] });
+  assertEqual(gone.linkedMemoryId(wish), "");
+});
+
+function wcDatesStub(plans) {
+  return { plans: plans, sheetCalls: [], detailCalls: [],
+    openPlanSheet(opts) { this.sheetCalls.push(opts); }, openPlanDetail(id) { this.detailCalls.push(id); } };
+}
+
+test("WishesController: planFromWish prefills the plan sheet and links the saved plan", () => {
+  const dates = wcDatesStub([]);
+  const wish = wcWish({ note: "Mặc ấm" });
+  const ctrl = wcController({ app: wcApp({ dates: dates }), wishes: [wish] });
+  ctrl.planFromWish("w1");
+  assertEqual(dates.sheetCalls.length, 1);
+  assertEqual(dates.sheetCalls[0].prefill, planPrefillFromWish(wish, []));
+  assertEqual(typeof dates.sheetCalls[0].onSaved, "function");
+  dates.sheetCalls[0].onSaved({ id: "plan-9" });
+  assertEqual([ctrl.wishes[0].planId, ctrl.wishes[0].syncState, ctrl.queued.length], ["plan-9", "pending", 1]);
+});
+
+test("WishesController: without the dates controller there is no plan item", () => {
+  const ctrl = wcController({ wishes: [wcWish()] });
+  ctrl.planFromWish("w1");
+  assertEqual(ctrl.menuItems("w1").map((i) => i.label).indexOf("Lên kế hoạch hẹn"), -1);
+  const withDates = wcController({ app: wcApp({ dates: wcDatesStub([]) }), wishes: [wcWish()] });
+  assertEqual(withDates.menuItems("w1").map((i) => i.label)[1], "Lên kế hoạch hẹn");
+});
+
+test("WishesController: linkedPlan and openLinkedPlan follow the live plans", () => {
+  const wish = wcWish({ planId: "plan-9" });
+  const dates = wcDatesStub([{ id: "plan-9", date: "2026-12-26", status: "done" }]);
+  const ctrl = wcController({ app: wcApp({ dates: dates }), wishes: [wish] });
+  assertEqual(ctrl.linkedPlan(wish).id, "plan-9");
+  ctrl.openLinkedPlan("w1");
+  assertEqual(dates.detailCalls, ["plan-9"]);
+  const none = wcDatesStub([]);
+  const empty = wcController({ app: wcApp({ dates: none }), wishes: [wish] });
+  assertEqual(empty.linkedPlan(wish), null);
+  empty.openLinkedPlan("w1");
+  assertEqual(none.detailCalls, []);
+});
+
+test("WishesController: a Place prefill fills the whole form defaults", () => {
+  const app = wcApp({ places: [{ id: "place-1", name: "Hồ Con Rùa" }] });
+  const ctrl = wcController({ app: app });
+  assertEqual(ctrl.formDefaults({ prefill: wishPrefillFromPlace({ id: "place-1", name: "Hồ Con Rùa" }) }),
+    { title: "Cùng đến Hồ Con Rùa", kind: "go", target: "", placeId: "place-1", placeName: "Hồ Con Rùa", note: "", missingName: "" });
+});

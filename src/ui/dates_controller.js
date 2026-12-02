@@ -444,6 +444,7 @@
       if (!this.doc) return;
       this.renderHomeCard();
       if (this.app.currentView === "dates") this.render();
+      if (this.app.wishes) this.app.wishes.refresh();
     }
 
     byId(id) {
@@ -880,6 +881,7 @@
       this.planForm = {
         editingId: edit ? edit.id : "",
         ideaId: base.ideaId || "", ideaTitle: base.ideaTitle || "",
+        onSaved: typeof options.onSaved === "function" ? options.onSaved : null,
         storedPlaceId: edit ? edit.placeId : "", storedPlaceName: edit ? edit.placeName : "",
         checklist: edit ? edit.checklist.map((item) => ({ text: item.text, done: item.done })) : []
       };
@@ -981,8 +983,10 @@
         this.app.showToast(TOAST_FAIL);
         return;
       }
+      const onSaved = this.planForm.onSaved;
       this.byId("date-modal").close();
       this.afterPlanSaved(result.record, !editingId);
+      if (onSaved && !editingId) onSaved(result.record);
     }
 
     afterPlanSaved(plan, created) {

@@ -922,3 +922,32 @@ test("wishes wiring: constructor, VIEW_NAMES, auth mode, applyView, routes and m
   const merge = appSource.slice(appSource.indexOf("mergePlaces("), appSource.indexOf("calculateAllDistancesAndRoutes(false);", appSource.indexOf("mergePlaces(")));
   assertTrue(merge.indexOf("this.wishes.refresh()") !== -1, "mergePlaces refreshes wishes");
 });
+
+test("wishes M2: the done sheet, Moment refresh, plan sheet hook and Place menu", () => {
+  const done = indexHtml.match(/<dialog id="wish-done-modal"[\s\S]*?<\/dialog>/)[0];
+  assertTrue(done.indexOf('class="sheet__card"') !== -1, "has .sheet__card");
+  const buttons = done.match(/<button[^>]*>[^<]*<\/button>/g);
+  assertEqual(buttons.length, 3);
+  assertTrue(buttons[0].indexOf('id="wish-done-ok"') !== -1 && buttons[0].indexOf(">Đã làm được<") !== -1, "ok");
+  assertTrue(buttons[1].indexOf('id="wish-done-memory"') !== -1 && buttons[1].indexOf(">Đã làm được và lưu khoảnh khắc<") !== -1, "memory");
+  assertTrue(buttons[2].indexOf('id="cancel-wish-done-btn"') !== -1 && buttons[2].indexOf(">Để sau<") !== -1, "later");
+  const wishesSource = readText("src/ui/wishes_controller.js");
+  assertTrue(/byId\("cancel-wish-done-btn"\)\.addEventListener\("click"/.test(wishesSource), "Để sau closes the sheet");
+  const timeline = appSource.slice(appSource.indexOf("renderTimeline() {"), appSource.indexOf("if (this.memories.length === 0)", appSource.indexOf("renderTimeline() {")));
+  assertTrue(timeline.indexOf("this.wishes.refresh()") !== -1, "renderTimeline refreshes wishes");
+  const datesSource = readText("src/ui/dates_controller.js");
+  const sheet = datesSource.slice(datesSource.indexOf("openPlanSheet(opts) {"), datesSource.indexOf("submitPlanForm() {"));
+  assertTrue(sheet.indexOf('onSaved: typeof options.onSaved === "function" ? options.onSaved : null') !== -1, "onSaved option");
+  const submit = datesSource.slice(datesSource.indexOf("submitPlanForm() {"), datesSource.indexOf("afterPlanSaved(plan, created) {"));
+  assertTrue(submit.indexOf("const onSaved = this.planForm.onSaved") !== -1 &&
+    submit.indexOf("const onSaved = this.planForm.onSaved") < submit.indexOf('this.byId("date-modal").close()'), "onSaved read before close");
+  assertTrue(submit.indexOf("if (onSaved && !editingId) onSaved(result.record)") > submit.indexOf("this.afterPlanSaved("), "onSaved after afterPlanSaved");
+  const refresh = datesSource.slice(datesSource.indexOf("    refresh() {"), datesSource.indexOf("    byId(id) {"));
+  assertTrue(refresh.indexOf("this.app.wishes.refresh()") !== -1, "plan refresh updates wishes");
+  const menu = appSource.slice(appSource.indexOf("openPlaceMenu("), appSource.indexOf("TRÁI TIM BAY"));
+  const wishAt = menu.indexOf("Thêm vào ước mơ");
+  assertTrue(wishAt > menu.indexOf("Lên kế hoạch hẹn ở đây") && wishAt < menu.indexOf('label: "Xóa"'), "menu order");
+  assertTrue(menu.indexOf("wishPrefillFromPlace(place)") !== -1, "prefill from the Place");
+  const submitWish = wishesSource.slice(wishesSource.indexOf("submitWishForm() {"), wishesSource.indexOf("revealSaved(record) {"));
+  assertTrue(submitWish.indexOf('label: "Xem"') !== -1 && submitWish.indexOf('switchView("wishes")') !== -1, "Xem action");
+});

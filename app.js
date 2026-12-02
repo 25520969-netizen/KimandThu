@@ -1476,6 +1476,7 @@ class JourneyApp {
     container.classList.toggle("is-grid", this.timelineView === "grid");
     this.renderOnThisDay();
     if (this.calendar) this.calendar.refresh();
+    if (this.wishes) this.wishes.refresh();
     if (this.memories.length === 0) {
       this.renderTimelineEmpty(container);
       return;
@@ -3001,6 +3002,12 @@ class JourneyApp {
       items.push({
         label: "Lên kế hoạch hẹn ở đây", icon: "calendar",
         onSelect: () => this.dates.openPlanSheet({ prefill: planPrefillFromPlace(place) })
+      });
+    }
+    if (this.wishes) {
+      items.push({
+        label: "Thêm vào ước mơ", icon: "star",
+        onSelect: () => this.wishes.openWishSheet({ prefill: wishPrefillFromPlace(place) })
       });
     }
     if (place.visited) items.push({ label: "Chuyển về Muốn đi", icon: "pin", onSelect: () => this.unmarkPlaceVisited(placeId) });

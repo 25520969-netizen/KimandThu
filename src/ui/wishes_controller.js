@@ -213,7 +213,67 @@
         reopen: { label: "Mở lại", icon: "sparkle", onSelect: () => this.reopenWithToast(id) },
         delete: { label: "Xóa", icon: "trash", danger: true, onSelect: () => this.deleteWish(id) }
       };
+      if (this.app.dates) items.plan = { label: "Lên kế hoạch hẹn", icon: "calendar", onSelect: () => this.planFromWish(id) };
       return root.wishMenuActions(wish).filter((name) => items[name]).map((name) => items[name]);
+    }
+
+    // ---------- links: Moment and plan ----------
+
+    linkMemory(id, memoryId) {
+      const now = this.now().getTime();
+      return this.updateWishRecord(id, (list) => root.linkWishMemory(list, id, memoryId, now));
+    }
+
+    linkedMemoryId(wish) {
+      return root.resolveWishMemory(wish, this.app.memories || []) ? wish.memoryId : "";
+    }
+
+    memoryPrefill(id) {
+      const wish = this.wishes.find((w) => w.id === id);
+      return wish ? root.momentPrefillFromWish(wish, this.app.places || [], this.todayIso()) : null;
+    }
+
+    saveMemoryFor(id) {
+      const prefill = this.memoryPrefill(id);
+      if (!prefill) return;
+      this.app.openMemoryDialog({ prefill: prefill, onSaved: (memory) => this.linkMemory(id, memory.id) });
+    }
+
+    viewMemory(id) {
+      const wish = this.wishes.find((w) => w.id === id);
+      const memory = wish ? root.resolveWishMemory(wish, this.app.memories || []) : null;
+      if (memory) this.app.openMemoryDetail(memory);
+      else this.refresh();
+    }
+
+    completeWish(id, withMemory) {
+      if (!this.markDone(id)) return false;
+      if (withMemory) this.saveMemoryFor(id);
+      return true;
+    }
+
+    linkPlan(id, planId) {
+      const now = this.now().getTime();
+      return this.updateWishRecord(id, (list) => root.linkWishPlan(list, id, planId, now));
+    }
+
+    linkedPlan(wish) {
+      return root.resolveWishPlan(wish, this.app.dates ? this.app.dates.plans : []);
+    }
+
+    planFromWish(id) {
+      const wish = this.wishes.find((w) => w.id === id);
+      if (!wish || !this.app.dates) return;
+      this.app.dates.openPlanSheet({
+        prefill: root.planPrefillFromWish(wish, this.app.places || []),
+        onSaved: (plan) => this.linkPlan(id, plan.id)
+      });
+    }
+
+    openLinkedPlan(id) {
+      const wish = this.wishes.find((w) => w.id === id);
+      const plan = wish ? this.linkedPlan(wish) : null;
+      if (plan) this.app.dates.openPlanDetail(plan.id);
     }
 
     formDefaults(opts) {
@@ -304,7 +364,12 @@
     listHtml(view) {
       if (this.wishesError) return root.wishesErrorHtml();
       if (view.emptyKind) return root.wishesEmptyHtml(view.emptyKind);
-      return view.visible.map((w) => root.wishCardHtml(w, { place: this.placeInfo(w) })).join("");
+      return view.visible.map((w) => root.wishCardHtml(w, this.cardOpts(w))).join("");
+    }
+
+    cardOpts(wish) {
+      const plan = this.linkedPlan(wish);
+      return { place: this.placeInfo(wish), memoryId: this.linkedMemoryId(wish), plan: plan ? { date: plan.date, status: plan.status } : null };
     }
 
     lock() {
@@ -317,8 +382,10 @@
       if (summary) { summary.innerHTML = ""; summary.hidden = true; }
       this.setText("count-wishes-open", "0");
       this.setText("count-wishes-done", "0");
-      const modal = this.byId("wish-modal");
-      if (modal && modal.open) modal.close();
+      ["wish-modal", "wish-done-modal"].forEach((id) => {
+        const modal = this.byId(id);
+        if (modal && modal.open) modal.close();
+      });
     }
 
     bindDom() {
@@ -327,6 +394,7 @@
       const open = this.byId("open-wishes-btn");
       if (open) open.addEventListener("click", () => this.app.switchView("wishes"));
       this.bindWishSheet();
+      this.bindDoneSheet();
     }
 
     onClick(event) {
@@ -349,10 +417,53 @@
         "wish-reset-kind": () => this.chooseKind(KIND_ALL),
         "wish-menu": () => root.actionMenu.open({ anchor: anchor, items: this.menuItems(id) }),
         "wish-step": () => this.stepProgress(id, 1),
-        "wish-done": () => this.markDoneWithToast(id)
+        "wish-done": () => this.openDoneSheet(id),
+        "wish-view-memory": () => this.viewMemory(id),
+        "wish-save-memory": () => this.saveMemoryFor(id),
+        "wish-open-plan": () => this.openLinkedPlan(id)
       };
       if (handlers[action]) handlers[action]();
       return undefined;
+    }
+
+    // ---------- done sheet ----------
+
+    bindDoneSheet() {
+      const modal = this.byId("wish-done-modal");
+      if (!modal) return;
+      this.byId("wish-done-ok").addEventListener("click", () => this.finishDone(false));
+      this.byId("wish-done-memory").addEventListener("click", () => this.finishDone(true));
+      this.byId("cancel-wish-done-btn").addEventListener("click", () => modal.close());
+    }
+
+    openDoneSheet(id) {
+      const wish = this.wishes.find((w) => w.id === id);
+      if (!wish) return;
+      this.doneId = id;
+      this.byId("wish-done-name").textContent = wish.title;
+      this.byId("wish-done-modal").showModal();
+    }
+
+    /** A rect snapshot of the card, so the burst still has an origin after the card leaves the list. */
+    cardOrigin(id) {
+      const card = this.doc.querySelector('#view-wishes .wish-card[data-id="' + this.doc.defaultView.CSS.escape(id) + '"]');
+      if (!card || card.offsetParent === null) return null;
+      const rect = card.getBoundingClientRect();
+      return { getBoundingClientRect: () => rect };
+    }
+
+    finishDone(withMemory) {
+      const id = this.doneId;
+      this.byId("wish-done-modal").close();
+      if (!id) return;
+      const origin = this.cardOrigin(id);
+      if (withMemory) {
+        if (this.completeWish(id, true)) this.app.showToast("Đã làm được một ước mơ");
+        return;
+      }
+      if (!this.markDone(id)) return;
+      this.app.showToast("Đã làm được một ước mơ", null, { label: "Hoàn tác", onClick: () => this.reopen(id) });
+      if (origin) this.app.celebrate({ reason: "save", origin: origin });
     }
 
     // ---------- wish sheet ----------
@@ -438,8 +549,14 @@
       }
       if (!result.record) { this.app.showToast(TOAST_FAIL); return; }
       this.byId("wish-modal").close();
-      this.app.showToast(this.doc.defaultView.navigator.onLine === false ? TOAST_OFFLINE : "Đã lưu ước mơ");
+      this.showSavedToast();
       if (isNew) this.revealSaved(result.record);
+    }
+
+    showSavedToast() {
+      if (this.doc.defaultView.navigator.onLine === false) { this.app.showToast(TOAST_OFFLINE); return; }
+      const action = this.app.currentView !== "wishes" ? { label: "Xem", onClick: () => this.app.switchView("wishes") } : null;
+      this.app.showToast("Đã lưu ước mơ", null, action);
     }
 
     revealSaved(record) {

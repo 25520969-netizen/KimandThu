@@ -347,12 +347,12 @@ Ends with: "Đã làm được" opens a done sheet that can save a linked Moment
 - Produces (DOM): `render()` passes `memoryId: this.linkedMemoryId(w)` to `wishCardHtml`; `wish-done` now runs `openDoneSheet(id)` (fills `#wish-done-name` with the title, `showModal()`); `wish-view-memory` → `viewMemory(id)`; `wish-save-memory` → `saveMemoryFor(id)`; `bindDoneSheet()` (`wish-done-ok` → `finishDone(false)`, `wish-done-memory` → `finishDone(true)`, `cancel-wish-done-btn` → close); `finishDone(withMemory)` (closes the sheet; takes a rect snapshot of the card as `dates_controller.js:1131-1136`; with memory: `completeWish(id, true)` and the toast `Đã làm được một ước mơ` without undo; without: `markDoneWithToast(id)` and `app.celebrate({ reason: "save", origin })` when the snapshot exists); `lock()` also closes `#wish-done-modal`.
 
 **Steps**
-- [ ] Template tests: a done wish with `memoryId: "mem-1"` → `data-action="wish-view-memory"` and `Xem khoảnh khắc ›`; with `memoryId: ""` → `data-action="wish-save-memory"` and `Lưu thành khoảnh khắc`; an open wish → neither; the Task 1.2 hygiene checks hold for the new outputs.
-- [ ] Controller tests (`app.openMemoryDialog` and `app.openMemoryDetail` are recording stubs): `saveMemoryFor(id)` calls `openMemoryDialog` once with `prefill` equal to `momentPrefillFromWish(wish, app.places, "2026-12-19")`; calling the captured `onSaved({ id: "mem-9" })` sets `memoryId` `"mem-9"`, pending, queued once. `completeWish(id, true)` → done and `openMemoryDialog` called once; `completeWish(id, false)` on another wish → done, no dialog; a second `completeWish` on a done wish → `false`. `linkedMemoryId` → `"mem-9"` with `app.memories: [{ id: "mem-9" }]`, `""` with `[]`. `viewMemory(id)` calls `openMemoryDetail` with that memory.
-- [ ] Static tests: `#wish-done-modal` has a `.sheet__card` and exactly three buttons in the order and text above (the pattern of `test_static_assets.js:666-673`); `wishes_controller.js` matches `/byId\("cancel-wish-done-btn"\)\.addEventListener\("click"/`; the `renderTimeline(` slice (up to `if (this.memories.length === 0)`) calls `this.wishes.refresh()`.
-- [ ] Run TEST → expect FAIL.
-- [ ] Implement.
-- [ ] Run TEST → `<n> passed, 0 failed`, `exit=0`; the M1 controller tests are unchanged (they call `markDone` directly).
+- [x] Template tests: a done wish with `memoryId: "mem-1"` → `data-action="wish-view-memory"` and `Xem khoảnh khắc ›`; with `memoryId: ""` → `data-action="wish-save-memory"` and `Lưu thành khoảnh khắc`; an open wish → neither; the Task 1.2 hygiene checks hold for the new outputs.
+- [x] Controller tests (`app.openMemoryDialog` and `app.openMemoryDetail` are recording stubs): `saveMemoryFor(id)` calls `openMemoryDialog` once with `prefill` equal to `momentPrefillFromWish(wish, app.places, "2026-12-19")`; calling the captured `onSaved({ id: "mem-9" })` sets `memoryId` `"mem-9"`, pending, queued once. `completeWish(id, true)` → done and `openMemoryDialog` called once; `completeWish(id, false)` on another wish → done, no dialog; a second `completeWish` on a done wish → `false`. `linkedMemoryId` → `"mem-9"` with `app.memories: [{ id: "mem-9" }]`, `""` with `[]`. `viewMemory(id)` calls `openMemoryDetail` with that memory.
+- [x] Static tests: `#wish-done-modal` has a `.sheet__card` and exactly three buttons in the order and text above (the pattern of `test_static_assets.js:666-673`); `wishes_controller.js` matches `/byId\("cancel-wish-done-btn"\)\.addEventListener\("click"/`; the `renderTimeline(` slice (up to `if (this.memories.length === 0)`) calls `this.wishes.refresh()`.
+- [x] Run TEST → expect FAIL.
+- [x] Implement.
+- [x] Run TEST → `<n> passed, 0 failed`, `exit=0`; the M1 controller tests are unchanged (they call `markDone` directly).
 
 **Done when:** TEST passes.
 
@@ -369,12 +369,12 @@ Ends with: "Đã làm được" opens a done sheet that can save a linked Moment
 - Produces: `DatesController#openPlanSheet(opts)` accepts `opts.onSaved(plan)`, called once after a new plan is saved through the sheet (never after an edit); existing callers pass no `onSaved` and behave as before. `WishesController`: `linkPlan(id, planId): boolean`, `linkedPlan(wish): object | null` (`resolveWishPlan(wish, app.dates ? app.dates.plans : [])`), `planFromWish(id)` (when `app.dates` and the wish exist: `app.dates.openPlanSheet({ prefill: planPrefillFromWish(wish, app.places), onSaved: (plan) => this.linkPlan(id, plan.id) })`), `openLinkedPlan(id)` (`app.dates.openPlanDetail(plan.id)` when the linked plan exists); `menuItems` maps `"plan"` to `{ label: "Lên kế hoạch hẹn", icon: "calendar", onSelect: () => this.planFromWish(id) }` only when `app.dates` exists; `render()` passes `plan: linkedPlan ? { date, status } : null`; click `wish-open-plan` → `openLinkedPlan(id)`.
 
 **Steps**
-- [ ] Template tests: `opts.plan = { date: "2026-12-26", status: "planned" }` → `data-action="wish-open-plan"` and `Buổi hẹn T7 26/12 ›`; status `done` → `Buổi hẹn T7 26/12 · Đã xong ›`; `cancelled` → `· Đã hủy`; `plan: null` → no `wish-open-plan`; hygiene holds.
-- [ ] Controller tests (dates stub `{ plans: [], sheetCalls: [], detailCalls: [], openPlanSheet(opts) { this.sheetCalls.push(opts); }, openPlanDetail(id) { this.detailCalls.push(id); } }`): `planFromWish(id)` records one call whose `prefill` equals `planPrefillFromWish(wish, app.places)` and whose `onSaved` is a function; calling `onSaved({ id: "plan-9" })` sets `planId` `"plan-9"`, pending, queued once. With `app.dates: null`, `planFromWish` does not throw and `menuItems` of an open wish has no `Lên kế hoạch hẹn`; with the stub, it is the second label. With `dates.plans = [{ id: "plan-9", date: "2026-12-26", status: "done" }]`, `linkedPlan(wish)` returns it and `openLinkedPlan(id)` records `"plan-9"`; with `plans: []` → `null` and no call.
-- [ ] Static tests (the `onSaved` path of `submitPlanForm` is DOM-only): in the `openPlanSheet(opts) {` slice, `onSaved: typeof options.onSaved === "function" ? options.onSaved : null`; in the `submitPlanForm() {` slice, `const onSaved = this.planForm.onSaved` comes before `this.byId("date-modal").close()`, and `if (onSaved && !editingId) onSaved(result.record)` comes after `this.afterPlanSaved(`; the `refresh() {` slice of `dates_controller.js` (up to `byId(id) {`) calls `this.app.wishes.refresh()`.
-- [ ] Run TEST → expect FAIL.
-- [ ] Implement.
-- [ ] Run TEST → `<n> passed, 0 failed`, `exit=0`; every existing `test_dates_controller.js` test is unchanged and green.
+- [x] Template tests: `opts.plan = { date: "2026-12-26", status: "planned" }` → `data-action="wish-open-plan"` and `Buổi hẹn T7 26/12 ›`; status `done` → `Buổi hẹn T7 26/12 · Đã xong ›`; `cancelled` → `· Đã hủy`; `plan: null` → no `wish-open-plan`; hygiene holds.
+- [x] Controller tests (dates stub `{ plans: [], sheetCalls: [], detailCalls: [], openPlanSheet(opts) { this.sheetCalls.push(opts); }, openPlanDetail(id) { this.detailCalls.push(id); } }`): `planFromWish(id)` records one call whose `prefill` equals `planPrefillFromWish(wish, app.places)` and whose `onSaved` is a function; calling `onSaved({ id: "plan-9" })` sets `planId` `"plan-9"`, pending, queued once. With `app.dates: null`, `planFromWish` does not throw and `menuItems` of an open wish has no `Lên kế hoạch hẹn`; with the stub, it is the second label. With `dates.plans = [{ id: "plan-9", date: "2026-12-26", status: "done" }]`, `linkedPlan(wish)` returns it and `openLinkedPlan(id)` records `"plan-9"`; with `plans: []` → `null` and no call.
+- [x] Static tests (the `onSaved` path of `submitPlanForm` is DOM-only): in the `openPlanSheet(opts) {` slice, `onSaved: typeof options.onSaved === "function" ? options.onSaved : null`; in the `submitPlanForm() {` slice, `const onSaved = this.planForm.onSaved` comes before `this.byId("date-modal").close()`, and `if (onSaved && !editingId) onSaved(result.record)` comes after `this.afterPlanSaved(`; the `refresh() {` slice of `dates_controller.js` (up to `byId(id) {`) calls `this.app.wishes.refresh()`.
+- [x] Run TEST → expect FAIL.
+- [x] Implement.
+- [x] Run TEST → `<n> passed, 0 failed`, `exit=0`; every existing `test_dates_controller.js` test is unchanged and green.
 
 **Done when:** TEST passes.
 
@@ -390,10 +390,10 @@ Ends with: "Đã làm được" opens a done sheet that can save a linked Moment
 - Consumes: `wishPrefillFromPlace` (Task 1.1), `formDefaults` (Task 1.3).
 
 **Steps**
-- [ ] Tests: `formDefaults({ prefill: wishPrefillFromPlace({ id: "place-1", name: "Hồ Con Rùa" }) })` with that Place in `app.places` → `{ title: "Cùng đến Hồ Con Rùa", kind: "go", target: "", placeId: "place-1", placeName: "Hồ Con Rùa", note: "", missingName: "" }`. Static: the `openPlaceMenu(` slice has `Thêm vào ước mơ` after `Lên kế hoạch hẹn ở đây` and before `label: "Xóa"`, and calls `wishPrefillFromPlace(place)`; the existing test at `test_static_assets.js:639-645` stays unchanged and green; the `submitWishForm(` slice of `wishes_controller.js` has `label: "Xem"` and `switchView("wishes")`.
-- [ ] Run TEST → expect FAIL.
-- [ ] Implement; run `sh scripts/bump_version.sh 8.0` → `Version set to 8.0`.
-- [ ] Run TEST → `<n> passed, 0 failed`, `exit=0`.
+- [x] Tests: `formDefaults({ prefill: wishPrefillFromPlace({ id: "place-1", name: "Hồ Con Rùa" }) })` with that Place in `app.places` → `{ title: "Cùng đến Hồ Con Rùa", kind: "go", target: "", placeId: "place-1", placeName: "Hồ Con Rùa", note: "", missingName: "" }`. Static: the `openPlaceMenu(` slice has `Thêm vào ước mơ` after `Lên kế hoạch hẹn ở đây` and before `label: "Xóa"`, and calls `wishPrefillFromPlace(place)`; the existing test at `test_static_assets.js:639-645` stays unchanged and green; the `submitWishForm(` slice of `wishes_controller.js` has `label: "Xem"` and `switchView("wishes")`.
+- [x] Run TEST → expect FAIL.
+- [x] Implement; run `sh scripts/bump_version.sh 8.0` → `Version set to 8.0`.
+- [x] Run TEST → `<n> passed, 0 failed`, `exit=0`.
 
 **Browser check** (not a step, never ticked; BC rule 8)
 - Couple mode. On an open wish, "Đã làm được" opens "Đã làm được rồi?" with exactly "Đã làm được", "Đã làm được và lưu khoảnh khắc", "Để sau"; "Để sau" changes nothing.
@@ -547,3 +547,4 @@ Ends with: wishes queue in the outbox and sync through the `Dates` sheet (Kind `
 
 ## Deviations (filled by coder)
 - M1, Tasks 1.2 to 1.5: the "run TEST, expect FAIL" step was done after the implementation, not before it. The tests were written first but the failing run was reproduced afterwards by emptying the new files or restoring the original `route.js`, `app_shell.js`, `index.html`, `sw.js`, `dates.css`, `app.js` from git; each run showed FAIL lines naming the new tests, and everything was then restored (533 passed, 0 failed). Task 1.1 had its failing run (exit=1) before the service was restored.
+- M2, Tasks 2.1 to 2.3: tests were written before the implementation but the "expect FAIL" run was seen only for the controller and static tests (6 controller tests and 1 static test failed with "is not a function" / "Để sau closes the sheet" before `wishes_controller.js` was changed); the template, `index.html`, `app.js` and `dates_controller.js` edits already existed in the tree when this run started, so no separate failing run was made for them. `src/ui/wishes_controller.js` is now 574 lines (above the ~300 guideline, see D12); a follow-up could split the sheet code out.

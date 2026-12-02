@@ -58,3 +58,5 @@
 .wish-count__bar::-webkit-progress-bar, .wish-summary__bar::-webkit-progress-bar { background: var(--c-sunken); }
 .wish-count__bar::-webkit-progress-value, .wish-summary__bar::-webkit-progress-value { background: var(--c-primary); border-radius: var(--r-pill); }
 .wish-count__bar::-moz-progress-bar, .wish-summary__bar::-moz-progress-bar { background: var(--c-primary); }
+
+.wish-card__plan { align-self: flex-start; padding-inline: 0; }
