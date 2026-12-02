@@ -34,8 +34,8 @@ test("special days backend: guest GET shape unchanged; authenticated GET adds sp
   assertEqual(Object.keys(guest.deleted), ["memories", "places"]);
   assertEqual("specialDays" in guest, false);
   const auth = g.get(GS_PASS);
-  assertEqual(Object.keys(auth), ["serverTime", "isAuth", "since", "memories", "places", "period", "tasks", "deleted", "datePlans", "dateIdeas", "specialDays", "wishes"]);
-  assertEqual(Object.keys(auth.deleted), ["memories", "places", "datePlans", "dateIdeas", "specialDays", "wishes"]);
+  assertEqual(Object.keys(auth), ["serverTime", "isAuth", "since", "memories", "places", "period", "tasks", "deleted", "datePlans", "dateIdeas", "specialDays", "wishes", "answers"]);
+  assertEqual(Object.keys(auth.deleted), ["memories", "places", "datePlans", "dateIdeas", "specialDays", "wishes", "answers"]);
 });
 
 test("special days backend: delete_special_day is a tombstone that blocks resurrection", () => {

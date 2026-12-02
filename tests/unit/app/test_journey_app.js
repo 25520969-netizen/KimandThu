@@ -582,3 +582,140 @@ test("initQuestions builds the controller and survives a failing constructor", (
     globalThis.QuestionsController = original;
   }
 });
+
+// ---------- job 4 M3: answers sync integration ----------
+
+function jaAnswersInst(extra) {
+  const inst = jaWishesInst();
+  inst.answersBackendReady = false;
+  inst.questions = {
+    mergePulled: () => { inst.jaLog.answerMerged = (inst.jaLog.answerMerged || 0) + 1; },
+    unsyncedPayloads: () => [],
+    orphanPendingPayloads: () => [],
+    markSynced: () => {}
+  };
+  return Object.assign(inst, extra || {});
+}
+
+asyncTest("applyAnswersData: an old backend without the key keeps the flag false and merges nothing", async () => {
+  const inst = jaAnswersInst();
+  await inst.applyAnswersData({ isAuth: true, since: 0, datePlans: [], dateIdeas: [], specialDays: [], wishes: [], deleted: { wishes: [] } });
+  assertEqual(inst.answersBackendReady, false);
+  assertEqual(inst.jaLog.answerMerged || 0, 0);
+  assertEqual(inst.jaLog.saved, []);
+  assertEqual(inst.jaLog.flushed, 0);
+});
+
+asyncTest("applyAnswersData: the key sets and saves the flag once, merges once and flushes once; a pull without it turns it off", async () => {
+  const inst = jaAnswersInst();
+  await inst.applyAnswersData({ isAuth: true, since: 5, answers: [], deleted: { answers: [] } });
+  assertEqual(inst.answersBackendReady, true);
+  assertEqual(inst.jaLog.saved, [["journey_answers_backend_v1", true]]);
+  assertEqual(inst.jaLog.answerMerged, 1);
+  assertEqual(inst.jaLog.flushed, 1);
+  await inst.applyAnswersData({ isAuth: true, since: 5, answers: [] });
+  assertEqual(inst.jaLog.flushed, 1, "no extra flush once ready");
+  assertEqual(inst.jaLog.saved.length, 1, "flag saved only on change");
+  await inst.applyAnswersData({ isAuth: true, since: 5, wishes: [] });
+  assertEqual(inst.answersBackendReady, false, "a pull without the key turns it off");
+  assertEqual(inst.jaLog.saved, [["journey_answers_backend_v1", true], ["journey_answers_backend_v1", false]]);
+  assertEqual(inst.jaLog.answerMerged, 2);
+});
+
+asyncTest("applyAnswersData: a guest response or a missing questions controller changes nothing", async () => {
+  const inst = jaAnswersInst();
+  await inst.applyAnswersData({ isAuth: false, since: 0, answers: [] });
+  assertEqual([inst.answersBackendReady, inst.jaLog.answerMerged || 0, inst.jaLog.saved], [false, 0, []]);
+  inst.questions = null;
+  await inst.applyAnswersData({ isAuth: true, since: 0, answers: [] });
+  assertEqual([inst.answersBackendReady, inst.jaLog.saved], [false, []]);
+});
+
+asyncTest("applyAnswersData: no deadlock while syncReady never resolves; unsynced payloads are enqueued directly", async () => {
+  const inst = jaAnswersInst({ syncReady: new Promise(() => {}) });
+  inst.questions.unsyncedPayloads = () => [{ type: "answer", id: "ans-1" }];
+  await inst.applyAnswersData({ isAuth: true, since: 0, answers: [] });
+  assertEqual(inst.jaLog.enqueued, ["answer:ans-1"]);
+  assertEqual(inst.jaLog.sent, 0);
+});
+
+asyncTest("initSync: the real gate holds answers back until answersBackendReady", async () => {
+  const inst = Object.create(JourneyAppClass.prototype);
+  const jaAnSent = [];
+  Object.assign(inst, { config: { apiUrl: "" }, memories: [], places: [], renderTimeline: noop, showToast: noop,
+    dates: null, calendar: null, wishes: null, questions: null, isAuthenticated: true,
+    postToBackend: (p) => { jaAnSent.push(p); return Promise.resolve({ status: "success" }); } });
+  await inst.initSync();
+  inst.datesBackendReady = true;
+  inst.specialDaysBackendReady = true;
+  inst.wishesBackendReady = true;
+  inst.answersBackendReady = false;
+  await inst.syncEngine.enqueue("wish:wish-1", { type: "wish", id: "wish-1" });
+  await inst.syncEngine.enqueue("answer:ans-1", { type: "answer", id: "ans-1" });
+  await inst.syncEngine.flush();
+  assertEqual(jaAnSent.map((p) => p.id), ["wish-1"]);
+  assertEqual(inst.syncEngine.keys(), ["answer:ans-1"]);
+  inst.answersBackendReady = true;
+  await inst.syncEngine.flush();
+  assertEqual(jaAnSent.map((p) => p.id), ["wish-1", "ans-1"]);
+  assertEqual(inst.syncEngine.keys(), []);
+});
+
+asyncTest("applyPulledData: a gated answer upsert whose id the server has survives the first pull with answers and is sent", async () => {
+  const inst = jaAnswersInst({ isAuthenticated: true, mergeMemories: noop, mergePlaces: noop, mergePeriod: noop });
+  const jaAnSent = [];
+  inst.syncEngine = new SyncEngine({
+    store: createMemoryOutboxStore(), now: () => 0,
+    send: (p) => { jaAnSent.push(p); return Promise.resolve({ status: "success" }); },
+    canSend: (e) => !isAnswerOutboxKey(e.key) || inst.answersBackendReady === true
+  });
+  await inst.syncEngine.enqueue("answer:ans-1", { type: "answer", id: "ans-1", text: "Mới" });
+  await inst.syncEngine.flush();
+  assertEqual(jaAnSent, [], "gated");
+  await inst.applyPulledData({
+    isAuth: true, since: 5, serverTime: 10000, memories: [], places: [], datePlans: [], dateIdeas: [], specialDays: [], wishes: [],
+    answers: [{ id: "ans-1", text: "Cũ", updatedAt: 9000 }],
+    deleted: { memories: [], places: [], datePlans: [], dateIdeas: [], specialDays: [], wishes: [], answers: [] }
+  });
+  await inst.syncEngine.flush();
+  assertEqual(inst.answersBackendReady, true);
+  assertEqual(jaAnSent.map((p) => [p.type, p.id, p.text]), [["answer", "ans-1", "Mới"]]);
+  assertEqual(inst.syncEngine.keys(), []);
+});
+
+asyncTest("restoreQueuedState: date, special-day, wish, then answer orphans, then memories", async () => {
+  const calls = [];
+  const inst = jaAnswersInst({ memories: [{ id: "m1", syncState: "pending" }], places: [], renderTimeline: noop });
+  inst.dates.orphanPendingPayloads = () => [{ type: "date_plan", id: "plan-1" }];
+  inst.calendar.orphanPendingPayloads = () => [{ type: "special_day", id: "day-1" }];
+  inst.wishes.orphanPendingPayloads = () => [{ type: "wish", id: "wish-1" }];
+  inst.questions.orphanPendingPayloads = () => [{ type: "answer", id: "ans-1" }];
+  inst.syncEngine.getEntry = () => null;
+  inst.syncEngine.enqueue = async (key) => { calls.push(key); };
+  inst.queueMemory = async () => { calls.push("memory"); };
+  await inst.restoreQueuedState();
+  assertEqual(calls, ["date_plan:plan-1", "special_day:day-1", "wish:wish-1", "answer:ans-1", "memory"]);
+});
+
+test("handleWriteConfirmed: a confirmed answer marks the answer synced", () => {
+  const marked = [];
+  const inst = Object.create(JourneyAppClass.prototype);
+  inst.memories = [];
+  inst.places = [];
+  inst.dates = null;
+  inst.calendar = null;
+  inst.wishes = null;
+  inst.questions = { markSynced: (id) => marked.push(id) };
+  inst.handleWriteConfirmed({ payload: { type: "answer", id: "ans-1" } }, { status: "success" });
+  assertEqual(marked, ["ans-1"]);
+});
+
+test("initSync gate also uses isAnswerOutboxKey; applyPulledData calls applyAnswersData after applyWishesData", () => {
+  const start = journeyAppSource.indexOf("async initSync()");
+  const slice = journeyAppSource.slice(start, journeyAppSource.indexOf("async purgeRetiredOutbox()"));
+  assertTrue(slice.indexOf("isAnswerOutboxKey") !== -1, "isAnswerOutboxKey");
+  const pStart = journeyAppSource.indexOf("async applyPulledData(data)");
+  const pSlice = journeyAppSource.slice(pStart, journeyAppSource.indexOf("rememberTombstones(", pStart));
+  const wishes = pSlice.indexOf("await this.applyWishesData(data);");
+  assertTrue(wishes > 0 && pSlice.indexOf("await this.applyAnswersData(data);") > wishes, "order");
+});

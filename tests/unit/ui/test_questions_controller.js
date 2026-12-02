@@ -346,3 +346,72 @@ test("QuestionsController: the home card does nothing without a document and ope
   ctrl.openFromHome();
   assertEqual([ctrl.routeState().questionsTab, calls], ["today", ["questions"]]);
 });
+
+// ---------- job 4 M3: sync seam ----------
+
+test("QuestionsController: mergePulled adds the partner's answer and the mode turns from wait to reveal", () => {
+  const ctrl = qcController({ answers: [qcAnswer({ syncState: "pending" })], me: "one" });
+  assertEqual(ctrl.dayState("daily").state.mode, "wait");
+  ctrl.mergePulled({ answers: [qcAnswer({ id: "ans-daily-2026-12-19-two", who: "two", text: "của Bình", updatedAt: 5000 })],
+    deleted: { answers: [] } });
+  assertEqual(ctrl.dayState("daily").state.mode, "reveal");
+  assertEqual(ctrl.store.loadAnswers().items.length, 2, "saved");
+});
+
+test("QuestionsController: mergePulled removes a server tombstone and works without data.deleted", () => {
+  const ctrl = qcController({ answers: [qcAnswer(), qcAnswer({ id: "ans-daily-2026-12-18-one", day: "2026-12-18" })], me: "one" });
+  ctrl.mergePulled({ answers: [], deleted: { answers: ["ans-daily-2026-12-18-one"] } });
+  assertEqual(ctrl.answers.map((a) => a.id), ["ans-daily-2026-12-19-one"]);
+  ctrl.mergePulled({ answers: [qcAnswer({ id: "ans-daily-2026-12-19-two", who: "two", updatedAt: 5000 })] });
+  assertEqual(ctrl.answers.map((a) => a.id), ["ans-daily-2026-12-19-one", "ans-daily-2026-12-19-two"]);
+});
+
+test("QuestionsController: a pending answer in the outbox keeps its local text on a pull", () => {
+  const app = qcApp({ pendingIdsFor: (type) => (type === "answer" ? ["ans-daily-2026-12-19-one"] : []) });
+  const ctrl = qcController({ answers: [qcAnswer({ text: "mới", syncState: "pending" })], me: "one", app: app });
+  ctrl.mergePulled({ answers: [qcAnswer({ text: "cũ", updatedAt: 9000 })], deleted: { answers: [] } });
+  assertEqual([ctrl.answers[0].text, ctrl.answers[0].syncState], ["mới", "pending"]);
+  assertEqual(ctrl.deltaOptions(), { pendingIds: ["ans-daily-2026-12-19-one"], tombstones: [] });
+  assertEqual(qcController().deltaOptions(), { pendingIds: [], tombstones: [] });
+});
+
+test("QuestionsController: markSynced removes syncState and saves", () => {
+  const ctrl = qcController({ answers: [qcAnswer({ syncState: "pending" })], me: "one" });
+  ctrl.markSynced("ans-daily-2026-12-19-one");
+  assertEqual("syncState" in ctrl.answers[0], false);
+  assertEqual("syncState" in ctrl.store.loadAnswers().items[0], false, "saved");
+  ctrl.markSynced("nope");
+  assertEqual(ctrl.answers.length, 1);
+});
+
+test("QuestionsController: orphanPendingPayloads returns pending answers that are not queued", () => {
+  const ctrl = qcController({ answers: [
+    qcAnswer({ syncState: "pending" }),
+    qcAnswer({ id: "ans-daily-2026-12-18-one", day: "2026-12-18", syncState: "pending" }),
+    qcAnswer({ id: "ans-daily-2026-12-17-one", day: "2026-12-17" })
+  ], me: "one" });
+  const out = ctrl.orphanPendingPayloads(new Set(["answer:ans-daily-2026-12-19-one"]));
+  assertEqual(out, [answerPayload(qcAnswer({ id: "ans-daily-2026-12-18-one", day: "2026-12-18" }))]);
+});
+
+test("QuestionsController: unsyncedPayloads returns answers the server lacks and skips server tombstones", () => {
+  const ctrl = qcController({ answers: [
+    qcAnswer(),
+    qcAnswer({ id: "ans-daily-2026-12-18-one", day: "2026-12-18" }),
+    qcAnswer({ id: "ans-daily-2026-12-17-one", day: "2026-12-17" })
+  ], me: "one" });
+  const out = ctrl.unsyncedPayloads({ answers: [{ id: "ans-daily-2026-12-19-one" }], deleted: { answers: ["ans-daily-2026-12-17-one"] } });
+  assertEqual(out.map((p) => [p.type, p.id]), [["answer", "ans-daily-2026-12-18-one"]]);
+  assertEqual(ctrl.unsyncedPayloads({}).length, 3, "no answers key");
+});
+
+asyncTest("QuestionsController: queueRecord sends answerPayload(record); resolves without sendToBackend", async () => {
+  const sent = [];
+  const app = qcApp({ sendToBackend: (p) => { sent.push(p); return Promise.resolve("ok"); } });
+  const ctrl = new QuestionsController({ app: app, store: createDatesStore(null), now: qcNow, random: () => 0, doc: null });
+  const record = qcAnswer({ syncState: "pending" });
+  assertEqual(await ctrl.queueRecord(record), "ok");
+  assertEqual(sent, [answerPayload(record)]);
+  const bare = new QuestionsController({ app: qcApp(), store: createDatesStore(null), now: qcNow, random: () => 0, doc: null });
+  assertEqual(await bare.queueRecord(record), undefined);
+});

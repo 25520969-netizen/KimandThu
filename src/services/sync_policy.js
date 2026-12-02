@@ -19,7 +19,8 @@
     date_plan: "date_plan", delete_date_plan: "date_plan",
     date_idea: "date_idea", delete_date_idea: "date_idea",
     special_day: "special_day", delete_special_day: "special_day",
-    wish: "wish", delete_wish: "wish"
+    wish: "wish", delete_wish: "wish",
+    answer: "answer"
   };
 
   /** Writes to the same record share one key, so a newer write replaces an older queued one. */
@@ -47,6 +48,11 @@
   /** True for outbox keys of wishes (held back until the backend supports them, own gate). */
   function isWishOutboxKey(key) {
     return String(key).startsWith("wish:");
+  }
+
+  /** True for outbox keys of Hỏi nhau answers (held back until the backend supports them, own gate). */
+  function isAnswerOutboxKey(key) {
+    return String(key).startsWith("answer:");
   }
 
   function backoffMs(attempts) {
@@ -87,7 +93,7 @@
     if (p.type === "delete_special_day") return (deleted.specialDays || []).map(String).includes(id);
     if (p.type === "delete_wish") return (deleted.wishes || []).map(String).includes(id);
     // BUG-02: a pulled row may be older than the queued write (the date payload has no version), so only a send reply confirms a date upsert.
-    if (p.type === "date_plan" || p.type === "date_idea" || p.type === "special_day" || p.type === "wish") return false;
+    if (p.type === "date_plan" || p.type === "date_idea" || p.type === "special_day" || p.type === "wish" || p.type === "answer") return false;
     return false;
   }
 
@@ -96,6 +102,7 @@
   root.isDatesOutboxKey = isDatesOutboxKey;
   root.isSpecialDayOutboxKey = isSpecialDayOutboxKey;
   root.isWishOutboxKey = isWishOutboxKey;
+  root.isAnswerOutboxKey = isAnswerOutboxKey;
   root.backoffMs = backoffMs;
   root.isDue = isDue;
   root.pollIntervalMs = pollIntervalMs;

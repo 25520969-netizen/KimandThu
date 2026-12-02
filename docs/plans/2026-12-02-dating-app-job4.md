@@ -454,10 +454,10 @@ Ends with: answers queue in the outbox and sync through the `Dates` sheet (Kind 
 - `isConfirmedByServer`: `answer` → always `false` (only the send reply confirms an upsert).
 
 **Steps**
-- [ ] Tests: the outbox key; `isAnswerOutboxKey` true for `"answer:ans-daily-2026-12-19-one"`, false for `"answerx:1"`, `"wish:w"`, `"special_day:d"`, `"date_plan:p"`, `"memory:m1"`, `"period"`, `""`; the three other gate helpers are `false` for an `answer:` key; `isConfirmedByServer` is `false` for an `answer` whose id is in `pulled.answers`, with an old-backend pull (no `answers` key) and with `{}`; `outboxKey({ type: "delete_answer", id: "x" })` throws (no delete type).
-- [ ] Run TEST → expect FAIL.
-- [ ] Implement.
-- [ ] Run TEST → `<n> passed, 0 failed`, `exit=0`; every existing `test_sync_policy.js` test is unchanged.
+- [x] Tests: the outbox key; `isAnswerOutboxKey` true for `"answer:ans-daily-2026-12-19-one"`, false for `"answerx:1"`, `"wish:w"`, `"special_day:d"`, `"date_plan:p"`, `"memory:m1"`, `"period"`, `""`; the three other gate helpers are `false` for an `answer:` key; `isConfirmedByServer` is `false` for an `answer` whose id is in `pulled.answers`, with an old-backend pull (no `answers` key) and with `{}`; `outboxKey({ type: "delete_answer", id: "x" })` throws (no delete type).
+- [x] Run TEST → expect FAIL.
+- [x] Implement.
+- [x] Run TEST → `<n> passed, 0 failed`, `exit=0`; every existing `test_sync_policy.js` test is unchanged.
 
 **Done when:** TEST passes.
 
@@ -473,7 +473,7 @@ Ends with: answers queue in the outbox and sync through the `Dates` sheet (Kind 
 - GET (authenticated) keys in this order: `…, "deleted", "datePlans", "dateIdeas", "specialDays", "wishes", "answers"`; `deleted`: `"memories", "places", "datePlans", "dateIdeas", "specialDays", "wishes", "answers"`. Guest GET is unchanged.
 
 **Steps**
-- [ ] Write `test_apps_script_answers.js` (fake data; `const GA_PASS = { passcode: "correct-horse-battery" }`; a `GA_ANSWER(id, extra)` payload builder with `deck: "daily", day: "2026-12-19", questionId: "q-047", who: "one", text: "Vì bạn hay cười", choice: "", createdAt: 1000`; own copies of the header and of plan, idea, day and wish builders, see Conventions):
+- [x] Write `test_apps_script_answers.js` (fake data; `const GA_PASS = { passcode: "correct-horse-battery" }`; a `GA_ANSWER(id, extra)` payload builder with `deck: "daily", day: "2026-12-19", questionId: "q-047", who: "one", text: "Vì bạn hay cười", choice: "", createdAt: 1000`; own copies of the header and of plan, idea, day and wish builders, see Conventions):
   1. Upsert twice → one row with Kind `"answer"`, `Title` `"q-047"`, `Date` `"2026-12-19"`; an authenticated GET returns one `answers` item with every payload field as sent and a numeric `updatedAt > 0`.
   2. After an `answer` write, the guest GET keys still equal the 8 keys of `test_apps_script_dates.js:45` and `deleted` the 2 keys of `:46`, and `"answers" in guest` is `false`; the authenticated keys and `deleted` keys are as in Interfaces.
   3. A row marked deleted by hand (`g.sheets.Dates.rows[1][7] = true`) → GET lists its id in `deleted.answers` and not in `answers`, without an error; a later upsert returns `deleted: true` and stays deleted.
@@ -482,10 +482,10 @@ Ends with: answers queue in the outbox and sync through the `Dates` sheet (Kind 
   6. Sanitizing: `DataJson` has no passcode string, no `evil`, no `type`; text of 350 → 300; questionId of 50 → 40; deck `"evil"` → `"daily"`; who `"three"` → `"one"`; day `"19/12/2026"` → `""`; a pick with `text: "x", choice: "b"` → `text` `""`, `choice` `"b"`; a pick with choice `"c"` → `""`; a daily with `choice: "a"` → `""`; questionId `"=1+1"` → `Title` cell `"'=1+1"`, `DataJson.questionId` `"=1+1"`.
   7. A plan, an idea, a special day, a wish and an answer posted together → each comes back only under its own key.
   8. An `answer` row with corrupt `DataJson` is skipped without an error; the `Dates` header is still exactly the 8 columns of `google-apps-script.js:30`.
-- [ ] Apply E3–E8.
-- [ ] Register; run TEST → expect FAIL.
-- [ ] Implement the backend changes.
-- [ ] Run TEST → `<n> passed, 0 failed`, `exit=0`; every other existing backend test is unchanged and green.
+- [x] Apply E3–E8.
+- [x] Register; run TEST → expect FAIL.
+- [x] Implement the backend changes.
+- [x] Run TEST → `<n> passed, 0 failed`, `exit=0`; every other existing backend test is unchanged and green.
 
 **Done when:** TEST passes; `git diff -- google-apps-script.js | grep -c 'header: \["ID", "Kind"'` prints `0` (the `Dates` header line is untouched).
 
@@ -501,17 +501,17 @@ Ends with: answers queue in the outbox and sync through the `Dates` sheet (Kind 
 - App: `async applyAnswersData(data)` — the same shape as `applyWishesData`: return unless `data.isAuth === true` and `this.questions`; `supported = Array.isArray(data.answers)`; save the flag only when it changes; when supported, `this.questions.mergePulled(data)`, enqueue `unsyncedPayloads` with `enqueueDirect` when `data.since === 0`, and `flush()` once when the flag just became true. It never calls `sendToBackend` (the `syncReady` deadlock noted in the job-1 plan's Out of scope).
 
 **Steps**
-- [ ] Controller tests: `mergePulled` adds the partner's answer for today and the mode turns from `"wait"` to `"reveal"`; a server tombstone in `deleted.answers` removes a local answer; an answer whose id is pending in the outbox (`app.pendingIdsFor` stub) keeps the local text; it works when `data.deleted` is missing; `markSynced` removes `syncState` and saves; `orphanPendingPayloads(new Set(["answer:ans-daily-2026-12-19-one"]))` returns only the other pending answer's payload; `unsyncedPayloads` returns local answers the server does not have and skips ids in `deleted.answers`; `queueRecord` calls a stub `app.sendToBackend` with `answerPayload(record)`.
-- [ ] App tests (on `Object.create(JourneyAppClass.prototype)`, with a `jaAnswersInst` helper built like `jaWishesInst`, `test_journey_app.js:437-447`):
+- [x] Controller tests: `mergePulled` adds the partner's answer for today and the mode turns from `"wait"` to `"reveal"`; a server tombstone in `deleted.answers` removes a local answer; an answer whose id is pending in the outbox (`app.pendingIdsFor` stub) keeps the local text; it works when `data.deleted` is missing; `markSynced` removes `syncState` and saves; `orphanPendingPayloads(new Set(["answer:ans-daily-2026-12-19-one"]))` returns only the other pending answer's payload; `unsyncedPayloads` returns local answers the server does not have and skips ids in `deleted.answers`; `queueRecord` calls a stub `app.sendToBackend` with `answerPayload(record)`.
+- [x] App tests (on `Object.create(JourneyAppClass.prototype)`, with a `jaAnswersInst` helper built like `jaWishesInst`, `test_journey_app.js:437-447`):
   - `applyAnswersData`: an old backend (no key) keeps the flag `false` and merges nothing; the key sets and saves the flag once (`["journey_answers_backend_v1", true]`), merges once and flushes once; a later pull without the key turns it off; a guest pull and `questions: null` change nothing; with `syncReady: new Promise(() => {})`, unsynced payloads are enqueued directly (no `sendToBackend`).
   - `initSync` with the real gate (the pattern of `test_journey_app.js:491-511`, with `questions: null` added): dates, special days and wishes ready, `answersBackendReady = false`; enqueue `wish:wish-1` and `answer:ans-1`, flush → the wish was sent and `answer:ans-1` is still queued; set `answersBackendReady = true`, flush → the answer is sent and the queue is empty.
   - `applyPulledData` end to end (the pattern of `test_journey_app.js:513-533`): a gated `answer:ans-1` upsert whose id the server already has survives the first pull that carries `answers: [...]` and is then sent with the local text.
   - `restoreQueuedState` order: with dates, calendar, wishes and questions stubs each returning one orphan and one pending memory, the calls are `date_plan…`, `special_day…`, `wish…`, `answer…`, then the memory.
   - `handleWriteConfirmed` for `answer` calls `questions.markSynced("ans-1")`.
   - Static: the `async initSync()` … `async purgeRetiredOutbox()` slice contains `isAnswerOutboxKey`; `applyPulledData` calls `applyAnswersData` after `applyWishesData`.
-- [ ] Run TEST → expect FAIL.
-- [ ] Implement.
-- [ ] Run TEST → `<n> passed, 0 failed`, `exit=0`; every existing `test_journey_app.js` test is unchanged and green.
+- [x] Run TEST → expect FAIL.
+- [x] Implement.
+- [x] Run TEST → `<n> passed, 0 failed`, `exit=0`; every existing `test_journey_app.js` test is unchanged and green.
 
 **Browser check** (not a step, never ticked; BC rule 8)
 - BC 5b, then couple mode with `apiUrl = ""` (BC step 4). Answer today's question; `journeyApp.syncEngine.keys()` contains `"answer:ans-daily-<hôm nay>-<one|two>"`; `journeyApp.answersBackendReady` is `false`, so nothing is sent; the answer shows "Chưa đồng bộ".
@@ -526,17 +526,17 @@ Ends with: answers queue in the outbox and sync through the `Dates` sheet (Kind 
 - Run: `sh scripts/bump_version.sh 8.4`
 
 **Steps**
-- [ ] Edit the README.
-- [ ] Run `sh scripts/bump_version.sh 8.4` → `Version set to 8.4`.
-- [ ] Run TEST → `<n> passed, 0 failed`, `exit=0`.
-- [ ] Run the guards and quote each output in the handoff note:
+- [x] Edit the README.
+- [x] Run `sh scripts/bump_version.sh 8.4` → `Version set to 8.4`.
+- [x] Run TEST → `<n> passed, 0 failed`, `exit=0`.
+- [x] Run the guards and quote each output in the handoff note:
   - `grep -c "manual redeploy required" README.md` → `4` (Hẹn hò, Lịch, Ước mơ and the new paragraph).
   - `grep -c "shows that person's saved answers on this phone" README.md` → `1` (D16).
   - `git diff e3370a9 -- app.js | grep -E '^[-+].*apiUrl: "https'; echo "exit=$?"` → no line, `exit=1` (the default `apiUrl` is untouched).
   - `git diff e3370a9 -- google-apps-script.js | grep -c 'header: \["ID", "Kind"'` → `0`.
   - `git diff e3370a9 -- tests/ | grep -E '^-[^-]'` → exactly these 8 old lines and nothing else: `test_static_assets.js:9` (`  "src/styles/wishes.css"];`), `:367` (`    "src/ui/wish_templates.js": readText("src/ui/wish_templates.js") };`), `test_apps_script_dates.js:48` and `:49`, `test_apps_script_special_days.js:37` and `:38`, `test_apps_script_wishes.js:45` and `:46`.
   - `grep -c 'Xoá\|Huỷ\|Hoàn thành' src/ui/question_templates.js src/ui/questions_controller.js src/services/question_seed.js index.html` → `0` for each file.
-- [ ] In the handoff note, state that the Apps Script must be redeployed by hand for answers to sync (request constraint 6, `docs/room-autopilot/request-original.md:9`).
+- [x] In the handoff note, state that the Apps Script must be redeployed by hand for answers to sync (request constraint 6, `docs/room-autopilot/request-original.md:9`).
 
 **Done when:** TEST passes at version 8.4 and every guard prints its expected value.
 
@@ -590,3 +590,5 @@ Ends with: answers queue in the outbox and sync through the `Dates` sheet (Kind 
 - M2 (Task 2.1): the plan's template test "form for `them` ... no `Bạn chọn`" cannot hold because the card eyebrow is `Bạn chọn gì? · <dayLabel>`; the test asserts the absence of `Bạn chọn:` (the own-pick label) instead.
 - M2 (Task 2.1): history rendering of a pick whose stored `questionId` is unknown (`question: null`) shows the stored letter in upper case (`A` / `B`) as the option label, because the plan gives no copy for that case.
 - M2 (all tasks): the "run TEST → expect FAIL" steps were run before implementing (each time the tests of the task failed); the milestone's TEST gate now prints `656 passed, 0 failed`.
+- M3 (D17): `src/ui/questions_controller.js` is 564 lines after Task 3.3 (the sync seam adds about 45). Follow-up: split the games, home card or sync seam into their own file in a later job.
+- M3 (Task 3.3): `deltaOptions()` returns `tombstones: []` exactly as the Interfaces say; answers have no local delete, so no deleted-id list is kept (unlike wishes).

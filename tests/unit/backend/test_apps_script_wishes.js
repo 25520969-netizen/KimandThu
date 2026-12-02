@@ -42,8 +42,8 @@ test("wishes backend: guest GET shape unchanged; authenticated GET adds wishes k
   assertEqual(Object.keys(guest.deleted), ["memories", "places"]);
   assertEqual("wishes" in guest, false);
   const auth = g.get(GW_PASS);
-  assertEqual(Object.keys(auth), ["serverTime", "isAuth", "since", "memories", "places", "period", "tasks", "deleted", "datePlans", "dateIdeas", "specialDays", "wishes"]);
-  assertEqual(Object.keys(auth.deleted), ["memories", "places", "datePlans", "dateIdeas", "specialDays", "wishes"]);
+  assertEqual(Object.keys(auth), ["serverTime", "isAuth", "since", "memories", "places", "period", "tasks", "deleted", "datePlans", "dateIdeas", "specialDays", "wishes", "answers"]);
+  assertEqual(Object.keys(auth.deleted), ["memories", "places", "datePlans", "dateIdeas", "specialDays", "wishes", "answers"]);
 });
 
 test("wishes backend: delete_wish is a tombstone that blocks resurrection", () => {

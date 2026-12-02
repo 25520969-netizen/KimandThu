@@ -263,7 +263,7 @@ function handleTask_(ss, data) {
 }
 
 // ---------------------------------------------------------------------------
-// Hẹn hò: kế hoạch, ý tưởng, ngày đặc biệt (Kind "day") và ước mơ (Kind "wish") trong sheet Dates, tạo khi ghi lần đầu
+// Hẹn hò: kế hoạch, ý tưởng, ngày đặc biệt (Kind "day"), ước mơ (Kind "wish") và câu trả lời Hỏi nhau (Kind "answer") trong sheet Dates, tạo khi ghi lần đầu
 // DataJson là bản ghi đã lọc và là cột duy nhất app đọc lại; Title/Date chỉ để người xem sheet.
 // ---------------------------------------------------------------------------
 var DATES_WIDTH = 8;
@@ -280,6 +280,10 @@ var WISH_KINDS_ = ["try", "go", "buy", "other"];
 var WISH_STATUSES_ = ["open", "done"];
 var WISH_CLAMP_ = { title: 80, note: 200, placeName: 120, id: 64, targetMax: 99 };
 var WISH_TARGET_MIN_ = 2;
+var ANSWER_DECKS_ = ["daily", "pick"];
+var ANSWER_PEOPLE_ = ["one", "two"];
+var ANSWER_CHOICES_ = ["a", "b"];
+var ANSWER_CLAMP_ = { text: 300, questionId: 40 };
 
 function clip_(value, max) {
   return String(value == null ? "" : value).slice(0, max);
@@ -381,11 +385,35 @@ function sanitizeWish_(data) {
   };
 }
 
+/** Câu trả lời Hỏi nhau: chỉ các khóa này vào DataJson (không passcode, không khóa lạ). */
+function sanitizeAnswer_(data) {
+  var deck = ANSWER_DECKS_.indexOf(data.deck) !== -1 ? data.deck : "daily";
+  var day = String(data.day == null ? "" : data.day);
+  return {
+    deck: deck,
+    day: DATE_PATTERN_.test(day) ? day : "",
+    questionId: clip_(data.questionId, ANSWER_CLAMP_.questionId),
+    who: ANSWER_PEOPLE_.indexOf(data.who) !== -1 ? data.who : "one",
+    text: deck === "daily" ? clip_(data.text, ANSWER_CLAMP_.text) : "",
+    choice: (deck === "pick" && ANSWER_CHOICES_.indexOf(data.choice) !== -1) ? data.choice : "",
+    createdAt: Number(data.createdAt) || 0
+  };
+}
+
 function sanitizeDateRecord_(data, kind) {
   if (kind === "plan") return sanitizePlan_(data);
   if (kind === "day") return sanitizeSpecialDay_(data);
   if (kind === "wish") return sanitizeWish_(data);
+  if (kind === "answer") return sanitizeAnswer_(data);
   return sanitizeIdea_(data);
+}
+
+/** Ô Date cho người xem sheet: ý tưởng để trống, ước mơ là doneOn, câu trả lời là day, còn lại là date. */
+function dateCellOf_(record, kind) {
+  if (kind === "idea") return "";
+  if (kind === "wish") return record.doneOn;
+  if (kind === "answer") return record.day;
+  return record.date;
 }
 
 function handleDateRecord_(ss, data, kind) {
@@ -396,7 +424,7 @@ function handleDateRecord_(ss, data, kind) {
   if (old && isTrue_(old[7])) return { status: "success", deleted: true, id: id };
   var record = sanitizeDateRecord_(data, kind);
   writeRow_(sheet, row, [
-    id, kind, sheetText_(record.title || ""), kind === "idea" ? "" : (kind === "wish" ? record.doneOn : record.date), JSON.stringify(record),
+    id, kind, sheetText_(kind === "answer" ? record.questionId : (record.title || "")), dateCellOf_(record, kind), JSON.stringify(record),
     old ? old[5] : (record.createdAt || Date.now()), Date.now(), false
   ]);
   return { status: "success", id: id };
@@ -426,7 +454,8 @@ var POST_HANDLERS = {
   special_day: function (ss, d) { return handleDateRecord_(ss, d, "day"); },
   delete_special_day: function (ss, d) { return handleDeleteDateRecord_(ss, d, "day"); },
   wish: function (ss, d) { return handleDateRecord_(ss, d, "wish"); },
-  delete_wish: function (ss, d) { return handleDeleteDateRecord_(ss, d, "wish"); }
+  delete_wish: function (ss, d) { return handleDeleteDateRecord_(ss, d, "wish"); },
+  answer: function (ss, d) { return handleDateRecord_(ss, d, "answer"); }
 };
 
 function doPost(e) {
@@ -512,7 +541,7 @@ function readPeriod_(ss) {
   };
 }
 
-var DATES_OUT_KEYS_ = { plan: "datePlans", idea: "dateIdeas", day: "specialDays", wish: "wishes" };
+var DATES_OUT_KEYS_ = { plan: "datePlans", idea: "dateIdeas", day: "specialDays", wish: "wishes", answer: "answers" };
 
 /** Chỉ gọi khi đã xác thực. Dòng có DataJson hỏng hoặc Kind lạ bị bỏ qua. */
 function collectDates_(ss, since, out) {
@@ -555,10 +584,12 @@ function doGet(e) {
     out.dateIdeas = [];
     out.specialDays = [];
     out.wishes = [];
+    out.answers = [];
     out.deleted.datePlans = [];
     out.deleted.dateIdeas = [];
     out.deleted.specialDays = [];
     out.deleted.wishes = [];
+    out.deleted.answers = [];
     collectDates_(ss, since, out);
   }
   return json_(out);

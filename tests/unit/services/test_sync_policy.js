@@ -150,3 +150,26 @@ test("isConfirmedByServer: a pull never confirms a wish upsert; deletes by tombs
     assertEqual(isConfirmedByServer(WP_e({ type: type, id: "x" }), {}), false, type + " empty");
   });
 });
+
+test("outboxKey: answer key; there is no delete type (job 4 M3)", () => {
+  assertEqual(outboxKey({ type: "answer", id: "ans-daily-2026-12-19-one" }), "answer:ans-daily-2026-12-19-one");
+  assertThrows(() => outboxKey({ type: "delete_answer", id: "x" }));
+});
+
+test("isAnswerOutboxKey: only answer keys; the other gate helpers ignore them (job 4 M3)", () => {
+  assertTrue(isAnswerOutboxKey("answer:ans-daily-2026-12-19-one"));
+  ["answerx:1", "wish:w", "special_day:d", "date_plan:p", "memory:m1", "period", ""].forEach((k) => assertEqual(isAnswerOutboxKey(k), false, k));
+  assertEqual(isDatesOutboxKey("answer:ans-1"), false);
+  assertEqual(isSpecialDayOutboxKey("answer:ans-1"), false);
+  assertEqual(isWishOutboxKey("answer:ans-1"), false);
+});
+
+test("isConfirmedByServer: a pull never confirms an answer upsert (job 4 M3)", () => {
+  const AP_e = (payload) => ({ payload: payload });
+  const AP_pulled = { answers: [{ id: "ans-1", updatedAt: 99999999999999 }], deleted: { answers: [] } };
+  assertEqual(isConfirmedByServer(AP_e({ type: "answer", id: "ans-1" }), AP_pulled), false, "answer in pulled.answers");
+  const AP_old = { memories: [], places: [], datePlans: [], dateIdeas: [], specialDays: [], wishes: [],
+    deleted: { memories: [], places: [], datePlans: [], dateIdeas: [], specialDays: [], wishes: [] } };
+  assertEqual(isConfirmedByServer(AP_e({ type: "answer", id: "ans-1" }), AP_old), false, "old backend");
+  assertEqual(isConfirmedByServer(AP_e({ type: "answer", id: "ans-1" }), {}), false, "empty");
+});

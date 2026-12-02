@@ -67,6 +67,8 @@ const DATES_BACKEND_KEY = "journey_dates_backend_v1";
 const SPECIAL_DAYS_BACKEND_KEY = "journey_special_days_backend_v1";
 // Ước mơ chung: true khi backend đã trả wishes (đã triển khai bản Ước mơ) → mới gửi ước mơ
 const WISHES_BACKEND_KEY = "journey_wishes_backend_v1";
+// Hỏi nhau: true khi backend đã trả answers (đã triển khai bản Hỏi nhau) → mới gửi câu trả lời
+const ANSWERS_BACKEND_KEY = "journey_answers_backend_v1";
 // Dữ liệu của chat và ghi chú hẹn giờ (đã gỡ): xóa khỏi máy khi khởi động
 const RETIRED_STORAGE_KEYS = ["journey_chat_messages_v1", "journey_notes_v1", "journey_chat_sender_v1", "journey_chat_sender_chosen_v1"];
 const DEFAULT_MEMORY_IDS = ["mem-1", "mem-2", "mem-3"];
@@ -179,6 +181,7 @@ class JourneyApp {
     this.datesBackendReady = this.loadData(DATES_BACKEND_KEY, false) === true;
     this.specialDaysBackendReady = this.loadData(SPECIAL_DAYS_BACKEND_KEY, false) === true;
     this.wishesBackendReady = this.loadData(WISHES_BACKEND_KEY, false) === true;
+    this.answersBackendReady = this.loadData(ANSWERS_BACKEND_KEY, false) === true;
     this.isSyncing = false;
     this.pollTimer = null;
     this.lastActivityAt = Date.now();
@@ -3200,6 +3203,7 @@ class JourneyApp {
         canSend: (entry) => (!isDatesOutboxKey(entry.key) || this.datesBackendReady === true)
           && (!isSpecialDayOutboxKey(entry.key) || this.specialDaysBackendReady === true)
           && (!isWishOutboxKey(entry.key) || this.wishesBackendReady === true)
+          && (!isAnswerOutboxKey(entry.key) || this.answersBackendReady === true)
       });
       await this.syncEngine.load();
       await this.purgeRetiredOutbox();
@@ -3232,6 +3236,7 @@ class JourneyApp {
     if (this.dates) for (const p of this.dates.orphanPendingPayloads(new Set(this.syncEngine.keys()))) await this.enqueueDirect(p);
     if (this.calendar) for (const p of this.calendar.orphanPendingPayloads(new Set(this.syncEngine.keys()))) await this.enqueueDirect(p);
     if (this.wishes) for (const p of this.wishes.orphanPendingPayloads(new Set(this.syncEngine.keys()))) await this.enqueueDirect(p);
+    if (this.questions) for (const p of this.questions.orphanPendingPayloads(new Set(this.syncEngine.keys()))) await this.enqueueDirect(p);
     for (const m of orphanMemories) await this.queueMemory(m);
     for (const p of orphanPlaces) await this.sendPlaceToBackend(p);
     this.renderTimeline();
@@ -3363,6 +3368,8 @@ class JourneyApp {
       this.calendar.markSynced(p.id);
     } else if (p.type === "wish" && this.wishes) {
       this.wishes.markSynced(p.id);
+    } else if (p.type === "answer" && this.questions) {
+      this.questions.markSynced(p.id);
     }
   }
 
@@ -3408,6 +3415,7 @@ class JourneyApp {
     await this.applyDatesData(data);
     await this.applySpecialDaysData(data);
     await this.applyWishesData(data);
+    await this.applyAnswersData(data);
     if (data.since === 0 && this.isAuthenticated) await this.adoptUnsyncedLocal(data);
     if (Number.isFinite(Number(data.serverTime))) {
       this.syncCursor = Math.max(0, Number(data.serverTime) - SYNC_CURSOR_OVERLAP_MS);
@@ -3530,6 +3538,24 @@ class JourneyApp {
     if (!supported) return;
     this.wishes.mergePulled(data);
     if (data.since === 0) for (const p of this.wishes.unsyncedPayloads(data)) await this.enqueueDirect(p);
+    if (becameReady && this.syncEngine) this.syncEngine.flush();
+  }
+
+  /**
+   * Answers have their own gate: a backend deployed for job 3 returns wishes but answers "ignored" to answer,
+   * and the engine would then drop the entry. Uses enqueueDirect, never sendToBackend (syncReady).
+   */
+  async applyAnswersData(data) {
+    if (data.isAuth !== true || !this.questions) return;
+    const supported = Array.isArray(data.answers);
+    const becameReady = supported && this.answersBackendReady !== true;
+    if (supported !== (this.answersBackendReady === true)) {
+      this.answersBackendReady = supported;
+      this.saveData(ANSWERS_BACKEND_KEY, supported);
+    }
+    if (!supported) return;
+    this.questions.mergePulled(data);
+    if (data.since === 0) for (const p of this.questions.unsyncedPayloads(data)) await this.enqueueDirect(p);
     if (becameReady && this.syncEngine) this.syncEngine.flush();
   }
 

@@ -2,7 +2,7 @@
  * Hỏi nhau: the couple's daily question (#questions). Owns the answers (local-first, saved to the dates store),
  * the per-phone "who am I" choice, the answer forms with the hand-over flow, the history and the view.
  * The partner's answer is never rendered before one's own answer for that day is saved on this phone.
- * Depends on: question_seed.js, couple_questions.js, question_templates.js, dates_store.js, route.js (buildHash),
+ * Depends on: question_seed.js, couple_questions.js, question_templates.js, dates_store.js, sync_merge.js, route.js (buildHash),
  * formatLocalDate, formatWeekdayShort, formatDayMonth, formatDateVi.
  */
 (function (root) {
@@ -14,6 +14,7 @@
   const TOAST_OFFLINE = "Đã lưu trên máy, sẽ đồng bộ khi có mạng.";
   const TOAST_SAVED = "Đã lưu câu trả lời";
   const DAILY_INPUT_ID = "q-daily-input";
+  const OUTBOX_KEY_PREFIX = "answer:";
   const HOME_CARD_REFRESH_MS = 60000;
   const HOME_LINES = {
     choose: "Chọn tên của bạn để trả lời", none: "Hai đứa chưa ai trả lời", reveal: "Hai đứa đã trả lời · Xem nhé"
@@ -71,9 +72,53 @@
       if (this.formsStale()) this.resetForms();
     }
 
-    /** Sync seam: Task 3.3 fills this in; until then answers stay on this phone. */
+    /** Queues the answer's payload in the app's outbox. Resolves at once when the app has no sync (sendToBackend). */
     queueRecord(record) {
-      return Promise.resolve();
+      if (typeof this.app.sendToBackend !== "function") return Promise.resolve();
+      return this.app.sendToBackend(root.answerPayload(record));
+    }
+
+    // ---------- pulled data, confirmations, orphans ----------
+
+    deltaOptions() {
+      return {
+        pendingIds: typeof this.app.pendingIdsFor === "function" ? this.app.pendingIdsFor("answer") : [],
+        tombstones: []
+      };
+    }
+
+    /** Applies the server's answer upserts and tombstones; answers pending in the outbox keep the local text. */
+    mergePulled(data) {
+      const serverDeleted = (data.deleted || {}).answers || [];
+      const merged = root.applyDelta(this.answers, { upserts: data.answers || [], deletedIds: serverDeleted }, this.deltaOptions());
+      if (!merged.changed || !this.store.saveAnswers(merged.items)) return;
+      this.answers = merged.items;
+      this.refresh();
+    }
+
+    markSynced(id) {
+      const target = this.answers.find((a) => a.id === id);
+      if (!target || !("syncState" in target)) return;
+      const record = Object.assign({}, target);
+      delete record.syncState;
+      const next = this.answers.map((a) => (a === target ? record : a));
+      if (!this.store.saveAnswers(next)) return;
+      this.answers = next;
+      this.refresh();
+    }
+
+    /** Payloads of pending answers whose outbox entry was lost (e.g. made before sync existed). */
+    orphanPendingPayloads(queuedKeys) {
+      return this.answers
+        .filter((a) => a.syncState === "pending" && !queuedKeys.has(OUTBOX_KEY_PREFIX + a.id))
+        .map(root.answerPayload);
+    }
+
+    /** After a full pull: payloads of local answers the server has never seen. */
+    unsyncedPayloads(data) {
+      const serverDeleted = (data.deleted || {}).answers || [];
+      return root.findUnsyncedLocal(this.answers, data.answers || [], serverDeleted, this.deltaOptions())
+        .map(root.answerPayload);
     }
 
     // ---------- who is on this phone ----------
