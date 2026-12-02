@@ -416,3 +416,18 @@ test("initSync gate also uses isSpecialDayOutboxKey; applyPulledData calls apply
   const dates = pSlice.indexOf("await this.applyDatesData(data);");
   assertTrue(dates > 0 && pSlice.indexOf("await this.applySpecialDaysData(data);") > dates, "order");
 });
+
+test("initWishes: builds the controller and a failure only leaves wishes null", () => {
+  const inst = Object.create(JourneyAppClass.prototype);
+  inst.initWishes();
+  assertTrue(inst.wishes instanceof WishesController, "wishes");
+  const Real = globalThis.WishesController;
+  const broken = Object.create(JourneyAppClass.prototype);
+  globalThis.WishesController = function () { throw new Error("boom"); };
+  try {
+    broken.initWishes();
+  } finally {
+    globalThis.WishesController = Real;
+  }
+  assertEqual(broken.wishes, null);
+});

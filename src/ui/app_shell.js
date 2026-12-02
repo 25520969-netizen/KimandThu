@@ -6,7 +6,7 @@
   "use strict";
 
   const STICKY_PILL_ID = "sticky-counter-pill";
-  const VIEW_NAMES = ["moments", "places", "dates", "be"];
+  const VIEW_NAMES = ["moments", "places", "dates", "be", "wishes"];
   const SCROLLED_THRESHOLD_PX = 4;
   const LARGE_TEXT_ROOT_PX = 20.8;
   const FAB_SCROLL_THRESHOLD_PX = 8;
@@ -45,12 +45,16 @@
         else if (this.doc.body.classList.contains("view-dates")) {
           const action = app.dates && app.dates.fabAction();
           if (action) action.run();
+        } else if (this.doc.body.classList.contains("view-wishes")) {
+          const action = app.wishes && app.wishes.fabAction();
+          if (action) action.run();
         } else app.openMemoryDialog();
       });
       const updateFab = (view) => {
-        if (view === "dates") {
+        if (view === "dates" || view === "wishes") {
           const app = root.journeyApp;
-          const action = app && app.dates ? app.dates.fabAction() : null;
+          const owner = app ? (view === "wishes" ? app.wishes : app.dates) : null;
+          const action = owner ? owner.fabAction() : null;
           fab.hidden = !action;
           if (action) fab.setAttribute("aria-label", action.label);
           return;
@@ -75,9 +79,10 @@
     bindViewState() {
       this.doc.addEventListener("journey:viewchange", (event) => {
         const view = event.detail && event.detail.view;
+        const tabView = view === "wishes" ? "dates" : view;
         VIEW_NAMES.forEach((name) => this.doc.body.classList.toggle("view-" + name, name === view));
         this.doc.querySelectorAll(".tab[data-view]").forEach((tab) => {
-          const isActive = tab.dataset.view === view;
+          const isActive = tab.dataset.view === tabView;
           tab.setAttribute("aria-current", isActive ? "page" : "false");
         });
       });

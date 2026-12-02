@@ -1,6 +1,6 @@
 /**
  * Hash routes (spec 3.3): parseRoute(hash) -> route, buildHash(route) -> hash. Pure functions.
- *   ""/unknown -> moments, "#places" -> places/unvisited, "#places/visited", "#be", "#dates", "#dates/past", "#dates/calendar"; anything else (including "#chat") -> moments
+ *   ""/unknown -> moments, "#places" -> places/unvisited, "#places/visited", "#be", "#dates", "#dates/past", "#dates/calendar", "#wishes", "#wishes/done"; anything else (including "#chat") -> moments
  */
 (function (root) {
   "use strict";
@@ -34,6 +34,9 @@
     if (value === "places") return { view: "places", placesFilter: "unvisited" };
     if (value === "places/visited") return { view: "places", placesFilter: "visited" };
     if (value === "dates" || value.indexOf("dates/") === 0) return parseDatesRoute(value);
+    if (value === "wishes" || value.indexOf("wishes/") === 0) {
+      return { view: "wishes", placesFilter: "unvisited", wishesTab: value === "wishes/done" ? "done" : "open" };
+    }
     if (value === "be") return { view: "be", placesFilter: "unvisited" };
     return Object.assign({}, DEFAULT_ROUTE);
   }
@@ -42,6 +45,7 @@
   function buildHash(route) {
     if (route.view === "places") return route.placesFilter === "visited" ? "#places/visited" : "#places";
     if (route.view === "dates") return buildDatesHash(route);
+    if (route.view === "wishes") return route.wishesTab === "done" ? "#wishes/done" : "#wishes";
     if (route.view === "be") return "#be";
     return "";
   }

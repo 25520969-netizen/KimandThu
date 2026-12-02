@@ -14,7 +14,9 @@
     deletedPlans: "journey_deleted_date_plan_ids",
     deletedIdeas: "journey_deleted_date_idea_ids",
     specialDays: "journey_special_days_v1",
-    deletedSpecialDays: "journey_deleted_special_day_ids"
+    deletedSpecialDays: "journey_deleted_special_day_ids",
+    wishes: "journey_wishes_v1",
+    deletedWishes: "journey_deleted_wish_ids"
   };
   const BACKUP_SUFFIX = "_unreadable";
 
@@ -94,6 +96,7 @@
 
     function deletedKey(kind) {
       if (kind === "plan") return DATES_STORAGE_KEYS.deletedPlans;
+      if (kind === "wish") return DATES_STORAGE_KEYS.deletedWishes;
       return kind === "day" ? DATES_STORAGE_KEYS.deletedSpecialDays : DATES_STORAGE_KEYS.deletedIdeas;
     }
 
@@ -127,6 +130,8 @@
       saveIdeas: (items) => saveValue(DATES_STORAGE_KEYS.ideas, items),
       loadSpecialDays: () => loadList(DATES_STORAGE_KEYS.specialDays),
       saveSpecialDays: (items) => saveValue(DATES_STORAGE_KEYS.specialDays, items),
+      loadWishes: () => loadList(DATES_STORAGE_KEYS.wishes),
+      saveWishes: (items) => saveValue(DATES_STORAGE_KEYS.wishes, items),
       loadDeletedIds: loadDeletedIds,
       saveDeletedIds: saveDeletedIds
     };

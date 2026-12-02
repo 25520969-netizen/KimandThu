@@ -17,22 +17,23 @@
   <meta name="theme-color" content="#FFF4F7" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#1C1217" media="(prefers-color-scheme: dark)">
   <meta name="color-scheme" content="light dark">
-  <script src="src/ui/theme_init.js?v=7.8"></script>
+  <script src="src/ui/theme_init.js?v=7.9"></script>
 
   <!-- Google Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&family=Caveat:wght@500&family=Nunito:wght@700;800&display=swap&subset=vietnamese" rel="stylesheet">
   
-  <link rel="stylesheet" href="src/styles/tokens.css?v=7.8">
-  <link rel="stylesheet" href="src/styles/base.css?v=7.8">
-  <link rel="stylesheet" href="src/styles/components.css?v=7.8">
-  <link rel="stylesheet" href="src/styles/shell.css?v=7.8">
-  <link rel="stylesheet" href="src/styles/moments.css?v=7.8">
-  <link rel="stylesheet" href="src/styles/places.css?v=7.8">
-  <link rel="stylesheet" href="src/styles/be.css?v=7.8">
-  <link rel="stylesheet" href="src/styles/dates.css?v=7.8">
-  <link rel="stylesheet" href="src/styles/calendar.css?v=7.8">
+  <link rel="stylesheet" href="src/styles/tokens.css?v=7.9">
+  <link rel="stylesheet" href="src/styles/base.css?v=7.9">
+  <link rel="stylesheet" href="src/styles/components.css?v=7.9">
+  <link rel="stylesheet" href="src/styles/shell.css?v=7.9">
+  <link rel="stylesheet" href="src/styles/moments.css?v=7.9">
+  <link rel="stylesheet" href="src/styles/places.css?v=7.9">
+  <link rel="stylesheet" href="src/styles/be.css?v=7.9">
+  <link rel="stylesheet" href="src/styles/dates.css?v=7.9">
+  <link rel="stylesheet" href="src/styles/calendar.css?v=7.9">
+  <link rel="stylesheet" href="src/styles/wishes.css?v=7.9">
 </head>
 <body>
   <!-- Floating hearts background canvas -->
@@ -143,9 +144,27 @@
       </div>
     </div>
 
+    <div id="view-wishes" class="app-view" role="region" aria-label="Trang ước mơ chung" hidden>
+      <section id="wishes" aria-labelledby="wishes-title">
+        <div class="page wishes-head">
+          <button type="button" class="btn btn--text wishes-back" id="wishes-back-btn"><svg class="ui-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>Hẹn hò</button>
+          <h2 class="large-title" id="wishes-title">Ước mơ chung</h2>
+          <div class="wish-summary" id="wish-summary" hidden></div>
+        </div>
+        <div class="page">
+          <div class="segmented segmented--full" role="tablist" aria-label="Lọc ước mơ">
+            <button type="button" class="segmented__option" role="tab" id="tab-wishes-open" data-wishes-tab="open" aria-selected="true">Chưa làm <span id="count-wishes-open">0</span></button>
+            <button type="button" class="segmented__option" role="tab" id="tab-wishes-done" data-wishes-tab="done" aria-selected="false">Đã làm <span id="count-wishes-done">0</span></button>
+          </div>
+        </div>
+        <div class="chips page" id="wish-kind-chips" role="group" aria-label="Nhóm ước mơ"></div>
+        <div class="dates-list page" id="wishes-list"></div>
+      </section>
+    </div>
+
     <div id="view-dates" class="app-view" role="region" aria-label="Trang hẹn hò" hidden>
       <section id="dates" aria-label="Hẹn hò">
-        <h2 class="large-title page dates__title">Hẹn hò</h2>
+        <div class="section-head page dates-head"><h2 class="large-title">Hẹn hò</h2><button type="button" class="btn btn--soft dates-head__wishes" id="open-wishes-btn"><svg class="ui-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8L3.5 9.7l5.9-.9L12 3.5z"/></svg>Ước mơ chung</button></div>
         <div class="page">
           <div class="segmented segmented--full dates-tabs" role="tablist" aria-label="Phần hẹn hò">
             <button type="button" class="segmented__option" role="tab" id="tab-dates-upcoming" data-dates-tab="upcoming" aria-controls="dates-panel-upcoming" aria-selected="true">Sắp tới <span id="count-dates-upcoming">0</span></button>
@@ -503,6 +522,49 @@
     </div>
   </dialog>
 
+  <!-- WISH SHEET (add / edit) -->
+  <dialog id="wish-modal" class="sheet wish-modal" aria-labelledby="wish-modal-title">
+    <div class="sheet__card">
+      <div class="sheet__header">
+        <h3 id="wish-modal-title" class="t-title">Ước mơ mới</h3>
+        <button type="button" class="icon-btn" id="close-wish-modal-btn" aria-label="Đóng"><svg class="ui-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </div>
+
+      <form id="wish-form" novalidate>
+        <div class="field">
+          <label for="wish-title-input">Tên ước mơ</label>
+          <input type="text" id="wish-title-input" maxlength="80" enterkeyhint="next" autocapitalize="sentences" autocomplete="off" required aria-describedby="wish-title-error">
+          <p class="field-error" id="wish-title-error" role="alert" hidden><svg class="ui-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3L2 20h20L12 3z"/><path d="M12 10v4M12 17.2v.1"/></svg>Nhập tên ước mơ để lưu.</p>
+        </div>
+
+        <div class="field">
+          <label for="wish-kind-select">Nhóm</label>
+          <select id="wish-kind-select"></select>
+        </div>
+
+        <div class="field">
+          <label for="wish-target-input">Số lần muốn làm (không bắt buộc)</label>
+          <input type="number" id="wish-target-input" inputmode="numeric" min="2" max="99" step="1" placeholder="Ví dụ: 5" aria-describedby="wish-target-help">
+          <p class="t-meta muted" id="wish-target-help">Để trống nếu chỉ cần làm một lần.</p>
+        </div>
+
+        <div class="field">
+          <label for="wish-place-select">Địa điểm (không bắt buộc)</label>
+          <select id="wish-place-select"></select>
+        </div>
+
+        <div class="field">
+          <label for="wish-note-input">Ghi chú (không bắt buộc)</label>
+          <textarea id="wish-note-input" rows="2" maxlength="200" enterkeyhint="done" autocomplete="off"></textarea>
+        </div>
+
+        <div class="sheet__actions">
+          <button type="submit" class="btn btn--primary btn--block btn--lg" id="save-wish-btn">Lưu ước mơ</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
   <!-- MODAL: KẾT QUẢ KIỂM TRA VỊ TRÍ ĐÃ ĐẾN CHƯA -->
   <dialog id="check-location-result-modal" class="sheet" aria-labelledby="check-result-title">
     <div class="sheet__card">
@@ -728,42 +790,45 @@
     <button type="button" class="tab couple-only" data-view="be"><svg class="ui-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3s6 6.4 6 11a6 6 0 0 1-12 0c0-4.6 6-11 6-11z"/></svg><span class="tab__label">Bé</span></button>
   </nav>
 
-  <script src="src/utils/safe_url.js?v=7.8"></script>
-  <script src="src/utils/local_date.js?v=7.8"></script>
-  <script src="src/utils/drive_image.js?v=7.8"></script>
-  <script src="src/utils/escape_html.js?v=7.8"></script>
-  <script src="src/utils/vi_format.js?v=7.8"></script>
-  <script src="src/services/period_cycle.js?v=7.8"></script>
-  <script src="src/services/sync_merge.js?v=7.8"></script>
-  <script src="src/services/sync_policy.js?v=7.8"></script>
-  <script src="src/services/sync_engine.js?v=7.8"></script>
-  <script src="src/services/spaced_queue.js?v=7.8"></script>
-  <script src="src/services/geo_policy.js?v=7.8"></script>
-  <script src="src/services/period_history.js?v=7.8"></script>
-  <script src="src/services/milestones.js?v=7.8"></script>
-  <script src="src/services/undo_queue.js?v=7.8"></script>
-  <script src="src/services/date_ideas_seed.js?v=7.8"></script>
-  <script src="src/services/date_ideas.js?v=7.8"></script>
-  <script src="src/services/date_plans.js?v=7.8"></script>
-  <script src="src/services/calendar_month.js?v=7.8"></script>
-  <script src="src/services/special_days.js?v=7.8"></script>
-  <script src="src/adapters/outbox_store.js?v=7.8"></script>
-  <script src="src/adapters/dates_store.js?v=7.8"></script>
-  <script src="src/ui/icons.js?v=7.8"></script>
-  <script src="src/ui/petal_canvas.js?v=7.8"></script>
-  <script src="src/ui/templates.js?v=7.8"></script>
-  <script src="src/ui/date_templates.js?v=7.8"></script>
-  <script src="src/ui/calendar_templates.js?v=7.8"></script>
-  <script src="src/ui/cycle_ring.js?v=7.8"></script>
-  <script src="src/ui/overlay_stack.js?v=7.8"></script>
-  <script src="src/ui/route.js?v=7.8"></script>
-  <script src="src/ui/dialog_queue.js?v=7.8"></script>
-  <script src="src/ui/confirm_sheet.js?v=7.8"></script>
-  <script src="src/ui/action_menu.js?v=7.8"></script>
-  <script src="src/ui/dates_controller.js?v=7.8"></script>
-  <script src="src/ui/calendar_controller.js?v=7.8"></script>
-  <script src="src/ui/app_shell.js?v=7.8"></script>
-  <script src="app.js?v=7.8"></script>
-  <script src="src/ui/register_service_worker.js?v=7.8"></script>
+  <script src="src/utils/safe_url.js?v=7.9"></script>
+  <script src="src/utils/local_date.js?v=7.9"></script>
+  <script src="src/utils/drive_image.js?v=7.9"></script>
+  <script src="src/utils/escape_html.js?v=7.9"></script>
+  <script src="src/utils/vi_format.js?v=7.9"></script>
+  <script src="src/services/period_cycle.js?v=7.9"></script>
+  <script src="src/services/sync_merge.js?v=7.9"></script>
+  <script src="src/services/sync_policy.js?v=7.9"></script>
+  <script src="src/services/sync_engine.js?v=7.9"></script>
+  <script src="src/services/spaced_queue.js?v=7.9"></script>
+  <script src="src/services/geo_policy.js?v=7.9"></script>
+  <script src="src/services/period_history.js?v=7.9"></script>
+  <script src="src/services/milestones.js?v=7.9"></script>
+  <script src="src/services/undo_queue.js?v=7.9"></script>
+  <script src="src/services/date_ideas_seed.js?v=7.9"></script>
+  <script src="src/services/date_ideas.js?v=7.9"></script>
+  <script src="src/services/date_plans.js?v=7.9"></script>
+  <script src="src/services/calendar_month.js?v=7.9"></script>
+  <script src="src/services/special_days.js?v=7.9"></script>
+  <script src="src/services/wishes.js?v=7.9"></script>
+  <script src="src/adapters/outbox_store.js?v=7.9"></script>
+  <script src="src/adapters/dates_store.js?v=7.9"></script>
+  <script src="src/ui/icons.js?v=7.9"></script>
+  <script src="src/ui/petal_canvas.js?v=7.9"></script>
+  <script src="src/ui/templates.js?v=7.9"></script>
+  <script src="src/ui/date_templates.js?v=7.9"></script>
+  <script src="src/ui/calendar_templates.js?v=7.9"></script>
+  <script src="src/ui/wish_templates.js?v=7.9"></script>
+  <script src="src/ui/cycle_ring.js?v=7.9"></script>
+  <script src="src/ui/overlay_stack.js?v=7.9"></script>
+  <script src="src/ui/route.js?v=7.9"></script>
+  <script src="src/ui/dialog_queue.js?v=7.9"></script>
+  <script src="src/ui/confirm_sheet.js?v=7.9"></script>
+  <script src="src/ui/action_menu.js?v=7.9"></script>
+  <script src="src/ui/dates_controller.js?v=7.9"></script>
+  <script src="src/ui/calendar_controller.js?v=7.9"></script>
+  <script src="src/ui/wishes_controller.js?v=7.9"></script>
+  <script src="src/ui/app_shell.js?v=7.9"></script>
+  <script src="app.js?v=7.9"></script>
+  <script src="src/ui/register_service_worker.js?v=7.9"></script>
 </body>
 </html>

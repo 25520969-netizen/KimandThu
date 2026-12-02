@@ -1,0 +1,60 @@
+/* Ước mơ chung: wishes view, wish card, counter and progress bars. Tokens only. */
+
+.wishes-head { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-1); padding-block: var(--s-2) var(--s-3); }
+.wishes-back { padding-inline: 0; }
+.wish-summary { display: flex; flex-direction: column; gap: var(--s-1); align-self: stretch; margin-top: var(--s-2); }
+.wish-summary__text { margin: 0; }
+.segmented__option [id^="count-wishes"] { margin-inline-start: var(--s-1); color: var(--c-muted); }
+.dates-head__wishes { flex: none; padding-inline: var(--s-4); }
+
+.wish-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding: var(--s-4);
+  border: 1.5px solid var(--c-card-edge);
+  border-radius: var(--r-lg);
+  background: var(--c-surface);
+  box-shadow: var(--e-card);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 160px;
+}
+.wish-card__head { display: flex; align-items: flex-start; gap: var(--s-3); }
+.wish-card__text { flex: 1; min-width: 0; }
+.wish-card__title, .wish-card__kind, .wish-card__note { margin: 0; }
+.wish-card__more { flex: none; margin: calc(-1 * var(--s-2)) calc(-1 * var(--s-2)) 0 0; }
+.wish-card__icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--r-pill);
+  background: var(--c-primary-soft);
+  color: var(--c-primary-strong);
+}
+.wish-card.is-done .wish-card__icon { background: var(--c-sunken); color: var(--c-muted); }
+.wish-card__tags { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.wish-card__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.wish-card__actions .btn, .wish-count__step { position: relative; height: 40px; min-height: 40px; min-width: 44px; padding-inline: var(--s-4); }
+.wish-card__actions .btn::after, .wish-count__step::after { content: ""; position: absolute; inset: -2px 0; }
+
+.wish-count { display: flex; align-items: center; gap: var(--s-3); }
+.wish-count__text { flex: none; font-variant-numeric: tabular-nums; }
+
+.wish-count__bar, .wish-summary__bar {
+  appearance: none;
+  display: block;
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  height: 8px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--c-sunken);
+  overflow: hidden;
+}
+.wish-count__bar::-webkit-progress-bar, .wish-summary__bar::-webkit-progress-bar { background: var(--c-sunken); }
+.wish-count__bar::-webkit-progress-value, .wish-summary__bar::-webkit-progress-value { background: var(--c-primary); border-radius: var(--r-pill); }
+.wish-count__bar::-moz-progress-bar, .wish-summary__bar::-moz-progress-bar { background: var(--c-primary); }

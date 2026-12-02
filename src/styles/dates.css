@@ -1,6 +1,5 @@
 /* Hẹn hò: segmented panels, idea cards, tags. Tokens only. */
 
-.dates__title { padding-block: var(--s-4) var(--s-3); }
 .segmented__option [id^="count-dates"] { margin-inline-start: var(--s-1); color: var(--c-muted); }
 .dates-budget { align-items: center; margin-top: var(--s-2); }
 .dates-budget__label { flex: none; }

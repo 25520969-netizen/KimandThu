@@ -136,3 +136,36 @@ test("dates store: unreadable special days are backed up before an overwrite", (
   assertTrue(store.saveSpecialDays([{ id: "d" }]), "save");
   assertEqual(storage.data.journey_special_days_v1_unreadable, '{"a":1}');
 });
+
+test("dates store: wishes missing key gives an empty list", () => {
+  assertEqual(createDatesStore(dtFakeStorage()).loadWishes(), { items: [], error: false });
+});
+
+test("dates store: wishes round trip keeps syncState", () => {
+  const storage = dtFakeStorage();
+  const store = createDatesStore(storage);
+  const wishes = [{ id: "wish-1", title: "A", syncState: "pending" }];
+  assertTrue(store.saveWishes(wishes), "save wishes");
+  assertEqual(store.loadWishes(), { items: wishes, error: false });
+  assertTrue("journey_wishes_v1" in storage.data, "wishes key");
+});
+
+test("dates store: wish tombstones use their own key", () => {
+  const storage = dtFakeStorage();
+  const store = createDatesStore(storage);
+  assertTrue(store.saveDeletedIds("wish", ["w1", "w1"]), "save");
+  assertEqual(storage.data.journey_deleted_wish_ids, '["w1"]');
+  assertEqual(store.loadDeletedIds("wish"), ["w1"]);
+  ["journey_deleted_date_plan_ids", "journey_deleted_date_idea_ids", "journey_deleted_special_day_ids"].forEach((k) => {
+    assertTrue(!(k in storage.data), k);
+  });
+});
+
+test("dates store: unreadable wishes are backed up before the next save", () => {
+  const storage = dtFakeStorage();
+  storage.data.journey_wishes_v1 = JSON.stringify("not an array");
+  const store = createDatesStore(storage);
+  assertEqual(store.loadWishes(), { items: [], error: true });
+  assertTrue(store.saveWishes([{ id: "n1" }]), "save");
+  assertEqual(storage.data.journey_wishes_v1_unreadable, JSON.stringify("not an array"));
+});

@@ -63,3 +63,12 @@ test("route: #dates/calendar round-trips and unknown segments still fall back", 
   assertEqual(buildHash(parseRoute("#dates/calendar")), "#dates/calendar");
   assertEqual(parseRoute("#dates/xyz").datesTab, "upcoming");
 });
+
+test("route: #wishes and #wishes/done parse and round-trip", () => {
+  assertEqual(parseRoute("#wishes"), { view: "wishes", placesFilter: "unvisited", wishesTab: "open" });
+  assertEqual(parseRoute("#wishes/done").wishesTab, "done");
+  assertEqual(parseRoute("#wishes/xyz").wishesTab, "open");
+  assertEqual(parseRoute("#wishesx"), { view: "moments", placesFilter: "unvisited" });
+  assertEqual(buildHash({ view: "wishes", wishesTab: "done" }), "#wishes/done");
+  ["#wishes", "#wishes/done"].forEach((h) => assertEqual(buildHash(parseRoute(h)), h));
+});
