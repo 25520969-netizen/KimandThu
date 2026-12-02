@@ -17,21 +17,21 @@
   <meta name="theme-color" content="#FFF4F7" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#1C1217" media="(prefers-color-scheme: dark)">
   <meta name="color-scheme" content="light dark">
-  <script src="src/ui/theme_init.js?v=7.3"></script>
+  <script src="src/ui/theme_init.js?v=7.4"></script>
 
   <!-- Google Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&family=Caveat:wght@500&family=Nunito:wght@700;800&display=swap&subset=vietnamese" rel="stylesheet">
   
-  <link rel="stylesheet" href="src/styles/tokens.css?v=7.3">
-  <link rel="stylesheet" href="src/styles/base.css?v=7.3">
-  <link rel="stylesheet" href="src/styles/components.css?v=7.3">
-  <link rel="stylesheet" href="src/styles/shell.css?v=7.3">
-  <link rel="stylesheet" href="src/styles/moments.css?v=7.3">
-  <link rel="stylesheet" href="src/styles/places.css?v=7.3">
-  <link rel="stylesheet" href="src/styles/be.css?v=7.3">
-  <link rel="stylesheet" href="src/styles/dates.css?v=7.3">
+  <link rel="stylesheet" href="src/styles/tokens.css?v=7.4">
+  <link rel="stylesheet" href="src/styles/base.css?v=7.4">
+  <link rel="stylesheet" href="src/styles/components.css?v=7.4">
+  <link rel="stylesheet" href="src/styles/shell.css?v=7.4">
+  <link rel="stylesheet" href="src/styles/moments.css?v=7.4">
+  <link rel="stylesheet" href="src/styles/places.css?v=7.4">
+  <link rel="stylesheet" href="src/styles/be.css?v=7.4">
+  <link rel="stylesheet" href="src/styles/dates.css?v=7.4">
 </head>
 <body>
   <!-- Floating hearts background canvas -->
@@ -84,6 +84,7 @@
             <p class="t-meta muted" id="milestone-line"></p>
           </div>
         </div>
+        <div id="date-home-card" class="date-home couple-only" hidden></div>
         <button type="button" class="period-chip couple-only" id="period-chip" hidden><svg class="ui-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3s6 6.4 6 11a6 6 0 0 1-12 0c0-4.6 6-11 6-11z"/></svg><span id="period-chip-text"></span><svg class="ui-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
       </section>
 
@@ -345,9 +346,101 @@
       </div>
       <p class="visually-hidden" id="idea-pick-status" role="status"></p>
       <div class="sheet__actions sheet__actions--stack">
+        <button type="button" class="btn btn--primary btn--block" id="idea-pick-plan-btn">Lên kế hoạch buổi hẹn</button>
         <button type="button" class="btn btn--secondary btn--block" id="idea-pick-again-btn"><svg class="ui-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h3c4 0 6 10 10 10h3M4 17h3c1.6 0 2.8-1.6 4-3.5M14 9.5C15.2 8 16.4 7 17 7h3M17 4l3 3-3 3M17 14l3 3-3 3"/></svg>Bốc lại</button>
         <p class="t-meta muted" id="idea-pick-single" hidden>Chỉ có một ý tưởng hợp bộ lọc.</p>
         <button type="button" class="btn btn--text btn--block" id="cancel-idea-pick-btn">Để sau</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- DATE PLAN SHEET (create / edit) -->
+  <dialog id="date-modal" class="sheet sheet--full date-modal" aria-labelledby="date-modal-title">
+    <div class="sheet__card">
+      <div class="sheet__header">
+        <h3 id="date-modal-title" class="t-title">Lên kế hoạch hẹn</h3>
+        <button type="button" class="icon-btn" id="close-date-modal-btn" aria-label="Đóng"><svg class="ui-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </div>
+      <p class="t-meta muted date-modal__from" id="date-from-idea" hidden></p>
+
+      <form id="date-form" novalidate>
+        <div class="field">
+          <label for="date-title-input">Tên buổi hẹn</label>
+          <input type="text" id="date-title-input" maxlength="80" enterkeyhint="next" autocapitalize="sentences" autocomplete="off" required aria-describedby="date-title-error">
+          <p class="field-error" id="date-title-error" role="alert" hidden><svg class="ui-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3L2 20h20L12 3z"/><path d="M12 10v4M12 17.2v.1"/></svg>Nhập tên buổi hẹn để lưu.</p>
+        </div>
+
+        <div class="date-modal__row">
+          <div class="field">
+            <label for="date-day-input">Ngày</label>
+            <input type="date" id="date-day-input" required aria-describedby="date-day-error">
+            <p class="field-error" id="date-day-error" role="alert" hidden><svg class="ui-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3L2 20h20L12 3z"/><path d="M12 10v4M12 17.2v.1"/></svg>Chọn ngày hẹn để lưu.</p>
+          </div>
+          <div class="field">
+            <label for="date-time-input">Giờ <span class="t-meta date-modal__hint">không bắt buộc</span></label>
+            <input type="time" id="date-time-input">
+            <button type="button" class="btn btn--text" id="date-time-clear-btn" hidden>Bỏ giờ</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="date-place-select">Địa điểm (không bắt buộc)</label>
+          <select id="date-place-select"></select>
+        </div>
+
+        <div class="field">
+          <div class="date-modal__label-row">
+            <label id="date-checklist-label" for="date-checklist-input">Cần chuẩn bị</label>
+            <span class="t-meta muted" id="date-checklist-count">0/10</span>
+          </div>
+          <ul class="checklist" id="date-checklist-list"></ul>
+          <div class="date-modal__add">
+            <input type="text" id="date-checklist-input" maxlength="60" enterkeyhint="done" autocomplete="off" aria-label="Thêm việc cần chuẩn bị" placeholder="Thêm việc cần chuẩn bị">
+            <button type="button" class="btn btn--secondary" id="date-checklist-add-btn">Thêm</button>
+          </div>
+          <p class="t-meta muted" id="date-checklist-limit" hidden>Tối đa 10 việc.</p>
+        </div>
+
+        <div class="field">
+          <label for="date-budget-input">Ngân sách (không bắt buộc)</label>
+          <input type="text" id="date-budget-input" maxlength="60" inputmode="text" autocomplete="off" placeholder="Ví dụ: khoảng 300 nghìn">
+        </div>
+
+        <div class="field">
+          <label for="date-notes-input">Ghi chú (không bắt buộc)</label>
+          <textarea id="date-notes-input" rows="3" maxlength="500" enterkeyhint="done" autocomplete="off"></textarea>
+        </div>
+
+        <div class="sheet__actions date-modal__save">
+          <button type="submit" class="btn btn--primary btn--block btn--lg" id="save-date-btn">Lưu buổi hẹn</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- DATE PLAN DETAIL SHEET -->
+  <dialog id="date-detail-modal" class="sheet sheet--full date-detail" aria-labelledby="date-detail-title">
+    <div class="sheet__card">
+      <div class="sheet__header">
+        <span id="date-detail-status"></span>
+        <button type="button" class="icon-btn" id="close-date-detail-btn" aria-label="Đóng"><svg class="ui-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </div>
+      <h2 id="date-detail-title" class="large-title"></h2>
+      <p id="date-detail-when" class="t-meta muted"></p>
+      <div id="date-detail-body"></div>
+      <div id="date-detail-actions" class="sheet__actions"></div>
+    </div>
+  </dialog>
+
+  <!-- DATE DONE SHEET -->
+  <dialog id="date-done-modal" class="sheet sheet--confirm" aria-labelledby="date-done-title">
+    <div class="sheet__card">
+      <h3 class="t-title" id="date-done-title">Buổi hẹn đã xong?</h3>
+      <p class="muted" id="date-done-name"></p>
+      <div class="sheet__actions sheet__actions--stack">
+        <button type="button" class="btn btn--primary btn--block" id="date-done-ok">Đã xong</button>
+        <button type="button" class="btn btn--secondary btn--block" id="date-done-memory">Đã xong và lưu khoảnh khắc</button>
+        <button type="button" class="btn btn--text btn--block" id="cancel-date-done-btn">Để sau</button>
       </div>
     </div>
   </dialog>
@@ -577,38 +670,38 @@
     <button type="button" class="tab couple-only" data-view="be"><svg class="ui-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3s6 6.4 6 11a6 6 0 0 1-12 0c0-4.6 6-11 6-11z"/></svg><span class="tab__label">Bé</span></button>
   </nav>
 
-  <script src="src/utils/safe_url.js?v=7.3"></script>
-  <script src="src/utils/local_date.js?v=7.3"></script>
-  <script src="src/utils/drive_image.js?v=7.3"></script>
-  <script src="src/utils/escape_html.js?v=7.3"></script>
-  <script src="src/utils/vi_format.js?v=7.3"></script>
-  <script src="src/services/period_cycle.js?v=7.3"></script>
-  <script src="src/services/sync_merge.js?v=7.3"></script>
-  <script src="src/services/sync_policy.js?v=7.3"></script>
-  <script src="src/services/sync_engine.js?v=7.3"></script>
-  <script src="src/services/spaced_queue.js?v=7.3"></script>
-  <script src="src/services/geo_policy.js?v=7.3"></script>
-  <script src="src/services/period_history.js?v=7.3"></script>
-  <script src="src/services/milestones.js?v=7.3"></script>
-  <script src="src/services/undo_queue.js?v=7.3"></script>
-  <script src="src/services/date_ideas_seed.js?v=7.3"></script>
-  <script src="src/services/date_ideas.js?v=7.3"></script>
-  <script src="src/services/date_plans.js?v=7.3"></script>
-  <script src="src/adapters/outbox_store.js?v=7.3"></script>
-  <script src="src/adapters/dates_store.js?v=7.3"></script>
-  <script src="src/ui/icons.js?v=7.3"></script>
-  <script src="src/ui/petal_canvas.js?v=7.3"></script>
-  <script src="src/ui/templates.js?v=7.3"></script>
-  <script src="src/ui/date_templates.js?v=7.3"></script>
-  <script src="src/ui/cycle_ring.js?v=7.3"></script>
-  <script src="src/ui/overlay_stack.js?v=7.3"></script>
-  <script src="src/ui/route.js?v=7.3"></script>
-  <script src="src/ui/dialog_queue.js?v=7.3"></script>
-  <script src="src/ui/confirm_sheet.js?v=7.3"></script>
-  <script src="src/ui/action_menu.js?v=7.3"></script>
-  <script src="src/ui/dates_controller.js?v=7.3"></script>
-  <script src="src/ui/app_shell.js?v=7.3"></script>
-  <script src="app.js?v=7.3"></script>
-  <script src="src/ui/register_service_worker.js?v=7.3"></script>
+  <script src="src/utils/safe_url.js?v=7.4"></script>
+  <script src="src/utils/local_date.js?v=7.4"></script>
+  <script src="src/utils/drive_image.js?v=7.4"></script>
+  <script src="src/utils/escape_html.js?v=7.4"></script>
+  <script src="src/utils/vi_format.js?v=7.4"></script>
+  <script src="src/services/period_cycle.js?v=7.4"></script>
+  <script src="src/services/sync_merge.js?v=7.4"></script>
+  <script src="src/services/sync_policy.js?v=7.4"></script>
+  <script src="src/services/sync_engine.js?v=7.4"></script>
+  <script src="src/services/spaced_queue.js?v=7.4"></script>
+  <script src="src/services/geo_policy.js?v=7.4"></script>
+  <script src="src/services/period_history.js?v=7.4"></script>
+  <script src="src/services/milestones.js?v=7.4"></script>
+  <script src="src/services/undo_queue.js?v=7.4"></script>
+  <script src="src/services/date_ideas_seed.js?v=7.4"></script>
+  <script src="src/services/date_ideas.js?v=7.4"></script>
+  <script src="src/services/date_plans.js?v=7.4"></script>
+  <script src="src/adapters/outbox_store.js?v=7.4"></script>
+  <script src="src/adapters/dates_store.js?v=7.4"></script>
+  <script src="src/ui/icons.js?v=7.4"></script>
+  <script src="src/ui/petal_canvas.js?v=7.4"></script>
+  <script src="src/ui/templates.js?v=7.4"></script>
+  <script src="src/ui/date_templates.js?v=7.4"></script>
+  <script src="src/ui/cycle_ring.js?v=7.4"></script>
+  <script src="src/ui/overlay_stack.js?v=7.4"></script>
+  <script src="src/ui/route.js?v=7.4"></script>
+  <script src="src/ui/dialog_queue.js?v=7.4"></script>
+  <script src="src/ui/confirm_sheet.js?v=7.4"></script>
+  <script src="src/ui/action_menu.js?v=7.4"></script>
+  <script src="src/ui/dates_controller.js?v=7.4"></script>
+  <script src="src/ui/app_shell.js?v=7.4"></script>
+  <script src="app.js?v=7.4"></script>
+  <script src="src/ui/register_service_worker.js?v=7.4"></script>
 </body>
 </html>

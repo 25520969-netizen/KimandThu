@@ -204,3 +204,206 @@ test("DatesController: newId uses the prefix, the clock and the random source", 
   const { ctrl } = dcController({ random: () => 0.5 });
   assertTrue(/^idea-\d+-[0-9a-z]+$/.test(ctrl.newId("idea")));
 });
+
+// ---------- plans (Milestone 3) ----------
+
+function dcPlanFields(extra) {
+  return Object.assign({ title: "Picnic", date: "2026-12-21", time: "17:30", placeId: "", placeName: "", checklist: [], budget: "", notes: "" }, extra || {});
+}
+
+function dcSpyQueue(ctrl, store) {
+  const calls = [];
+  ctrl.queueRecord = (kind, record) => { calls.push([kind, record.id, store ? store.loadPlans().items.length : -1]); return Promise.resolve(); };
+  return calls;
+}
+
+test("DatesController: savePlanFields without a title and a date returns both missing and saves nothing", () => {
+  const { ctrl, store } = dcController();
+  const calls = dcSpyQueue(ctrl, store);
+  const result = ctrl.savePlanFields({ title: "  ", date: "" }, "");
+  assertEqual(result, { record: null, missing: ["title", "date"] });
+  assertEqual(store.loadPlans().items.length, 0);
+  assertEqual(calls.length, 0);
+});
+
+test("DatesController: a valid plan is saved before it is queued, pending and planned", () => {
+  const { ctrl, store } = dcController();
+  const calls = dcSpyQueue(ctrl, store);
+  const result = ctrl.savePlanFields(dcPlanFields(), "");
+  assertEqual(result.record.status, "planned");
+  assertEqual(result.record.syncState, "pending");
+  assertEqual(calls, [["plan", result.record.id, 1]]);
+  assertEqual(store.loadPlans().items.length, 1);
+});
+
+test("DatesController: editing a plan keeps status, memoryId and createdAt", () => {
+  const { ctrl } = dcController();
+  const first = ctrl.savePlanFields(dcPlanFields(), "").record;
+  ctrl.completePlan(first.id);
+  ctrl.linkMemory(first.id, "mem-1");
+  const edited = ctrl.savePlanFields(dcPlanFields({ title: "Đổi tên" }), first.id).record;
+  assertEqual(edited.title, "Đổi tên");
+  assertEqual([edited.status, edited.memoryId, edited.createdAt], ["done", "mem-1", first.createdAt]);
+  assertEqual(ctrl.plans.length, 1);
+});
+
+test("DatesController: a plan created from an idea keeps ideaId and ideaTitle", () => {
+  const { ctrl } = dcController();
+  const idea = ctrl.ideaView().list[0];
+  const prefill = planPrefillFromIdea(idea);
+  const record = ctrl.savePlanFields(dcPlanFields({ title: prefill.title, ideaId: prefill.ideaId, ideaTitle: prefill.ideaTitle }), "").record;
+  assertEqual([record.ideaId, record.ideaTitle], [idea.id, idea.title]);
+});
+
+test("DatesController: a failing plan store returns no record and queues nothing", () => {
+  const base = createDatesStore(null);
+  const { ctrl } = dcController({ store: Object.assign({}, base, { savePlans: () => false }) });
+  const calls = dcSpyQueue(ctrl, null);
+  assertEqual(ctrl.savePlanFields(dcPlanFields(), ""), { record: null, missing: [] });
+  assertEqual(calls.length, 0);
+  assertEqual(ctrl.plans, []);
+});
+
+test("DatesController: the FAB says Lên kế hoạch hẹn on upcoming and past", () => {
+  const { ctrl } = dcController();
+  assertEqual(ctrl.fabAction().label, "Lên kế hoạch hẹn");
+  ctrl.selectTab("past");
+  assertEqual(ctrl.fabAction().label, "Lên kế hoạch hẹn");
+});
+
+function dcWithPlan(extra) {
+  const timers = makeUndoTimers();
+  const app = dcApp(Object.assign({ undo: new UndoQueue(timers), memories: [] }, extra || {}));
+  const made = dcController({ app: app });
+  const spy = [];
+  made.ctrl.queueDelete = (kind, id) => { spy.push([kind, id]); return Promise.resolve(); };
+  const queued = dcSpyQueue(made.ctrl, made.store);
+  const plan = made.ctrl.savePlanFields(dcPlanFields({ checklist: [{ text: "Đệm", done: false }, { text: "Nước", done: false }] }), "").record;
+  queued.length = 0;
+  return { ctrl: made.ctrl, store: made.store, app: app, timers: timers, spy: spy, queued: queued, id: plan.id };
+}
+
+test("DatesController: toggleChecklist flips one item and queues once", () => {
+  const { ctrl, queued, id } = dcWithPlan();
+  assertEqual(ctrl.toggleChecklist(id, 1), true);
+  assertEqual(ctrl.plans[0].checklist.map((i) => i.done), [false, true]);
+  assertEqual(queued.length, 1);
+  assertEqual(ctrl.toggleChecklist(id, 5), false);
+  assertEqual(queued.length, 1);
+});
+
+test("DatesController: cancel then reopen returns to planned; a past-day reopen reports pastDay", () => {
+  const { ctrl, id } = dcWithPlan();
+  assertEqual(ctrl.cancelPlan(id), true);
+  assertEqual(ctrl.plans[0].status, "cancelled");
+  assertEqual(ctrl.reopenPlan(id), { ok: true, pastDay: false });
+  assertEqual(ctrl.plans[0].status, "planned");
+  ctrl.savePlanFields(dcPlanFields({ date: "2026-12-10" }), id);
+  ctrl.cancelPlan(id);
+  assertEqual(ctrl.reopenPlan(id), { ok: true, pastDay: true });
+});
+
+test("DatesController: cancelPlan on a done plan returns false and saves and queues nothing", () => {
+  const { ctrl, store, queued, id } = dcWithPlan();
+  ctrl.completePlan(id);
+  queued.length = 0;
+  let saves = 0;
+  const save = store.savePlans;
+  store.savePlans = (items) => { saves += 1; return save(items); };
+  assertEqual(ctrl.cancelPlan(id), false);
+  assertEqual(saves, 0);
+  assertEqual(queued.length, 0);
+  assertEqual(ctrl.plans[0].status, "done");
+});
+
+test("DatesController: delete then commit writes a plan tombstone and queues the delete once", () => {
+  const { ctrl, store, timers, spy, id } = dcWithPlan();
+  assertEqual(ctrl.deletePlanWithUndo(id).id, id);
+  assertEqual(ctrl.pendingDeleteIds.plan.has(id), true);
+  timers.advance(5000);
+  assertEqual(ctrl.deletedIds.plan.includes(id), true);
+  assertEqual(store.loadDeletedIds("plan").includes(id), true);
+  assertEqual(spy, [["plan", id]]);
+  assertEqual(ctrl.pendingDeleteIds.plan.has(id), false);
+});
+
+test("DatesController: PR-09 plan undo cancels the commit, so nothing is deleted 6 s later", () => {
+  const { ctrl, store, timers, spy, id } = dcWithPlan();
+  const kept = ctrl.deletePlanWithUndo(id);
+  assertEqual(ctrl.undoPlanDelete(id, kept), true);
+  timers.advance(6000);
+  assertEqual(ctrl.plans.some((p) => p.id === id), true);
+  assertEqual(store.loadPlans().items.some((p) => p.id === id), true);
+  assertEqual(ctrl.deletedIds.plan.includes(id), false);
+  assertEqual(store.loadDeletedIds("plan").includes(id), false);
+  assertEqual(spy.length, 0);
+  assertEqual(ctrl.pendingDeleteIds.plan.has(id), false);
+});
+
+test("DatesController: a late plan undo does not put the plan back", () => {
+  const { ctrl, timers, id } = dcWithPlan();
+  const kept = ctrl.deletePlanWithUndo(id);
+  timers.advance(5000);
+  assertEqual(ctrl.undoPlanDelete(id, kept), false);
+  assertEqual(ctrl.plans.some((p) => p.id === id), false);
+});
+
+test("DatesController: linkedMemoryId needs the Moment to still exist", () => {
+  const { ctrl, app, id } = dcWithPlan({ memories: [{ id: "mem-1" }] });
+  ctrl.completePlan(id);
+  ctrl.linkMemory(id, "mem-1");
+  assertEqual(ctrl.linkedMemoryId(ctrl.plans[0]), "mem-1");
+  app.memories = [];
+  assertEqual(ctrl.linkedMemoryId(ctrl.plans[0]), "");
+  assertEqual(ctrl.linkedMemoryId({ memoryId: "" }), "");
+});
+
+test("DatesController: plan actions leave places and memories untouched", () => {
+  const places = [{ id: "p1", name: "Công viên" }];
+  const memories = [{ id: "mem-1", title: "A" }];
+  const before = JSON.stringify([places, memories]);
+  const { ctrl, id } = dcWithPlan({ places: places, memories: memories });
+  ctrl.toggleChecklist(id, 0);
+  ctrl.cancelPlan(id);
+  ctrl.reopenPlan(id);
+  ctrl.completePlan(id);
+  ctrl.deletePlanWithUndo(id);
+  assertEqual(JSON.stringify([places, memories]), before);
+});
+
+test("DatesController: completePlan makes the plan done, pending and queued", () => {
+  const { ctrl, queued, id } = dcWithPlan();
+  assertEqual(ctrl.completePlan(id), true);
+  assertEqual([ctrl.plans[0].status, ctrl.plans[0].syncState], ["done", "pending"]);
+  assertEqual(queued.length, 1);
+  assertEqual(ctrl.completePlan(id), false);
+});
+
+test("DatesController: linkMemory stores memoryId and queues", () => {
+  const { ctrl, queued, id } = dcWithPlan();
+  ctrl.completePlan(id);
+  queued.length = 0;
+  assertEqual(ctrl.linkMemory(id, "mem-9"), true);
+  assertEqual(ctrl.plans[0].memoryId, "mem-9");
+  assertEqual(queued.length, 1);
+});
+
+test("DatesController: momentPrefill without a time ends with T12:00 and carries the notes as the story", () => {
+  const { ctrl, id } = dcWithPlan();
+  ctrl.savePlanFields(dcPlanFields({ time: "", notes: "Mang áo khoác" }), id);
+  const prefill = ctrl.momentPrefill(id);
+  assertTrue(/T12:00$/.test(prefill.date), prefill.date);
+  assertEqual(prefill.story, "Mang áo khoác");
+  assertEqual(ctrl.momentPrefill("plan-missing"), null);
+});
+
+test("DatesController: homePlan is null for a guest and picks today's plan for the couple", () => {
+  const guest = dcController({ app: dcApp({ isAuthenticated: false }) });
+  guest.ctrl.savePlanFields(dcPlanFields({ date: "2026-12-19" }), "");
+  assertEqual(guest.ctrl.homePlan(), null);
+  const couple = dcController();
+  const plan = couple.ctrl.savePlanFields(dcPlanFields({ date: "2026-12-19", time: "17:30" }), "").record;
+  assertEqual(couple.ctrl.homePlan().id, plan.id);
+  couple.ctrl.completePlan(plan.id);
+  assertEqual(couple.ctrl.homePlan(), null);
+});

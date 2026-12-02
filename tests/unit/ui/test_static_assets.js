@@ -611,3 +611,115 @@ test("dates: the pick sheet binds a click handler on cancel-idea-pick-btn (BUG-0
   const source = readText("src/ui/dates_controller.js");
   assertTrue(/byId\("cancel-idea-pick-btn"\)\.addEventListener\("click"/.test(source), "Để sau closes the sheet");
 });
+
+test("UI-23: .date-card has the same box as .idea-card and .place", () => {
+  const rule = readText("src/styles/dates.css").match(/\.date-card\s*\{[^}]*\}/)[0];
+  ["border: 1.5px solid var(--c-card-edge)", "border-radius: var(--r-lg)", "background: var(--c-surface)", "box-shadow: var(--e-card)",
+    "content-visibility: auto", "contain-intrinsic-size: auto 160px"].forEach((decl) => assertTrue(rule.includes(decl), decl));
+});
+
+test("UI-26: reduced motion switches the date-card press scale off", () => {
+  const css = readText("src/styles/dates.css");
+  const block = css.match(/@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\n\}/)[0];
+  assertTrue(/\.date-card:has\(\.date-card__open:active\)\s*\{\s*transform:\s*none;\s*border-color:\s*var\(--c-primary\);/.test(block));
+  assertTrue(/\.date-card:has\(\.date-card__open:active\)\s*\{\s*transform:\s*scale\(0\.98\)/.test(css), "the press rule exists");
+});
+
+test("dates: #date-modal has an empty date input, a time input and a novalidate form", () => {
+  const block = indexHtml.match(/<dialog id="date-modal"[\s\S]*?<\/dialog>/)[0];
+  const day = block.match(/<input[^>]*id="date-day-input"[^>]*>/)[0];
+  assertTrue(/type="date"/.test(day), "type=date");
+  assertEqual(/\svalue=/.test(day), false, "no default day");
+  assertTrue(/<input[^>]*type="time"[^>]*id="date-time-input"|<input[^>]*id="date-time-input"[^>]*type="time"/.test(block), "type=time");
+  assertTrue(/<form id="date-form" novalidate>/.test(block), "novalidate");
+  assertTrue(block.indexOf('class="sheet__card"') !== -1, ".sheet__card");
+});
+
+test("dates: openPlaceMenu offers Lên kế hoạch hẹn ở đây", () => {
+  const start = appSource.indexOf("  openPlaceMenu(");
+  const slice = appSource.slice(start, appSource.indexOf("\n  }\n", start));
+  assertTrue(slice.indexOf("Lên kế hoạch hẹn ở đây") !== -1);
+  assertTrue(slice.indexOf('label: "Sửa"') < slice.indexOf("Lên kế hoạch hẹn ở đây"), "after Sửa");
+  assertTrue(slice.indexOf("Lên kế hoạch hẹn ở đây") < slice.indexOf('label: "Xóa"'), "before Xóa");
+});
+
+test("dates: the pick sheet's first button is the primary plan button, before Bốc lại", () => {
+  const block = indexHtml.match(/<dialog id="idea-pick-modal"[\s\S]*?<\/dialog>/)[0];
+  const stack = block.slice(block.indexOf("sheet__actions--stack"));
+  const first = stack.match(/<button[^>]*>[^<]*/)[0];
+  assertTrue(first.indexOf('id="idea-pick-plan-btn"') !== -1, "first button id");
+  assertTrue(first.indexOf("btn--primary") !== -1 && first.indexOf("btn--block") !== -1, "primary block");
+  assertTrue(first.indexOf("Lên kế hoạch buổi hẹn") !== -1, "text");
+  assertTrue(stack.indexOf("idea-pick-plan-btn") < stack.indexOf("idea-pick-again-btn"), "before Bốc lại");
+});
+
+test("dates: the detail and done sheets exist with a .sheet__card and a cancel- button", () => {
+  ["date-detail-modal", "date-done-modal"].forEach((id) => {
+    const block = indexHtml.match(new RegExp('<dialog id="' + id + '"[\\s\\S]*?</dialog>'))[0];
+    assertTrue(block.indexOf('class="sheet__card"') !== -1, id + " has .sheet__card");
+  });
+  assertTrue(indexHtml.indexOf('id="cancel-date-done-btn"') !== -1);
+  assertTrue(/byId\("cancel-date-done-btn"\)\.addEventListener\("click"/.test(readText("src/ui/dates_controller.js")), "Để sau closes the sheet");
+});
+
+test("dates: #date-done-modal has exactly the three buttons in order", () => {
+  const block = indexHtml.match(/<dialog id="date-done-modal"[\s\S]*?<\/dialog>/)[0];
+  const buttons = block.match(/<button[^>]*>[^<]*<\/button>/g);
+  assertEqual(buttons.length, 3);
+  assertTrue(buttons[0].indexOf('id="date-done-ok"') !== -1 && buttons[0].indexOf(">Đã xong<") !== -1);
+  assertTrue(buttons[1].indexOf('id="date-done-memory"') !== -1 && buttons[1].indexOf(">Đã xong và lưu khoảnh khắc<") !== -1);
+  assertTrue(buttons[2].indexOf('id="cancel-date-done-btn"') !== -1 && buttons[2].indexOf(">Để sau<") !== -1);
+});
+
+test("dates: submitMemoryForm reads the saved-callback before closing and calls it after afterMemorySaved", () => {
+  const start = appSource.indexOf("  submitMemoryForm(");
+  const slice = appSource.slice(start, appSource.indexOf("\n  saveNewMemory(", start));
+  assertTrue(slice.indexOf("this.memorySavedCallback") !== -1);
+  assertTrue(slice.indexOf("this.memorySavedCallback") < slice.indexOf("this.memoryModal.close()"), "read before close");
+  assertTrue(slice.indexOf("this.afterMemorySaved(") < slice.indexOf("onSaved(saved)"), "called after afterMemorySaved");
+});
+
+test("dates: openMemoryDialog handles prefill.date and prefill.story before the snapshot", () => {
+  const start = appSource.indexOf("  openMemoryDialog(");
+  const slice = appSource.slice(start, appSource.indexOf("\n  fillMemoryFormForEdit(", start));
+  assertTrue(slice.indexOf("this.memorySavedCallback = typeof opts.onSaved") !== -1, "onSaved stored");
+  const snapshot = slice.indexOf("this.memorySnapshot =");
+  assertTrue(slice.indexOf("prefill.date") !== -1 && slice.indexOf("prefill.date") < snapshot, "date before snapshot");
+  assertTrue(slice.indexOf("prefill.story") !== -1 && slice.indexOf("prefill.story") < snapshot, "story before snapshot");
+});
+
+test("UI-28: every action name of the Hẹn hò spec is present in the templates, controller or markup", () => {
+  const all = readText("src/ui/date_templates.js") + readText("src/ui/dates_controller.js") + indexHtml;
+  ["Lên kế hoạch", "Lên kế hoạch hẹn", "Bốc ý tưởng", "Bốc lại", "Thêm ý tưởng", "Sửa", "Xóa", "Hủy buổi hẹn", "Mở lại", "Đã xong",
+    "Hiện lại", "Ẩn", "Sao chép để sửa", "Hoàn tác", "Thử lại", "Để sau"].forEach((name) => {
+    assertTrue(all.indexOf(name) !== -1, "missing action name: " + name);
+  });
+});
+
+test("dates: the home card slot sits between the counter card and the period chip and is couple-only", () => {
+  const counter = indexHtml.indexOf('class="counter-card"');
+  const slot = indexHtml.indexOf('id="date-home-card"');
+  const chip = indexHtml.indexOf('id="period-chip"');
+  assertTrue(counter !== -1 && counter < slot && slot < chip, "order");
+  assertTrue(/<div id="date-home-card" class="date-home couple-only" hidden>/.test(indexHtml), "couple-only and hidden");
+});
+
+test("dates: applyView re-observes the Moments month labels when returning to Moments", () => {
+  const start = appSource.indexOf("  applyView(");
+  const slice = appSource.slice(start, appSource.indexOf("window.scrollTo(", start));
+  assertTrue(/viewName === "moments"[^\n]*\n?[^\n]*observeMonthLabels\(this\.timelineContainer\)/.test(slice), "moments branch observes");
+});
+
+test("dates: renderTimeline does not take the shared month observer while Hẹn hò is shown", () => {
+  const start = appSource.indexOf("  renderTimeline(");
+  const slice = appSource.slice(start, appSource.indexOf("\n  renderTimelineEmpty(", start));
+  assertTrue(/this\.currentView !== "dates"[^\n]*observeMonthLabels\(container\)/.test(slice), "guarded call");
+});
+
+test("dates: the action menu moves into an open dialog and back to body on close", () => {
+  const source = readText("src/ui/action_menu.js");
+  assertTrue(source.indexOf('closest("dialog[open]")') !== -1, "finds the open dialog");
+  const closeStart = source.indexOf("function close()");
+  const closeSlice = source.slice(closeStart, source.indexOf("function moveFocus(", closeStart));
+  assertTrue(/root\.document\.body\.appendChild\(menu\)/.test(closeSlice), "close moves it back to body");
+});

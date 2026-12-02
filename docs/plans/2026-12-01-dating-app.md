@@ -610,15 +610,15 @@ Ends with: plans can be created (FAB, idea card, pick sheet, Place menu), listed
 - Changes to M2 templates: `plansEmptyHtml("upcoming")` gets a primary `data-action="new-plan"` "Lên kế hoạch" before "Xem ý tưởng". `ideaCardHtml` normal cards get `<button type="button" class="btn btn--soft" data-action="plan-from-idea">` with the calendar icon and "Lên kế hoạch", before the ⋯ button.
 
 **Steps**
-- [ ] Write the template tests:
+- [x] Write the template tests:
   - Escaping (UI-27): a plan whose title, place name, budget, notes and checklist item are `<img src=x onerror=alert(1)>` and `"&'` renders inert text in the card, detail body, checklist rows, `aria-label`s and the home card.
   - Card contents (UI-6): no nested buttons (the `date-card__open` slice contains one `<button`); the time and clock appear only when `time` is set; the place only when linked; the pill appears for 2–30 days and not for 31; the checklist only when it has items; pending.
   - Variants: `--next` gives the stub class `date-stub--next`.
   - Past (UI-8): done with and without `opts.memoryId`; a done plan whose `plan.memoryId` is set but whose `opts.memoryId` is `""` renders `save-memory` "Lưu thành khoảnh khắc" and no `view-memory`; cancelled has the x-circle path and "Đã hủy"; overdue has "Chưa đánh dấu", "Đã xong" and "Hủy buổi hẹn".
   - Detail: empty sections are absent; "Chỉ đường" only with a safe URL (`javascript:` → none).
   - Home card label; `ideaCardHtml` has `plan-from-idea`; `plansEmptyHtml("upcoming")` has `new-plan`; no emoji and no `on*=`.
-- [ ] TEST → expect FAIL; implement; TEST → `0 failed`.
-- [ ] Add to `dates.css`:
+- [x] TEST → expect FAIL; implement; TEST → `0 failed`.
+- [x] Add to `dates.css`:
   - `.date-card`: same box as `.idea-card`, padding `--s-3`, `content-visibility: auto; contain-intrinsic-size: auto 160px`.
   - `.date-card__open`: flex, stub left, text right, reset button styles, full width.
   - Press: `.date-card:has(.date-card__open:active) { transform: scale(0.98); transition: transform var(--m-fast) var(--ease-out); }` and `.date-card__open:active { transform: none; }`. In the reduced-motion block, the `:has(...)` rule gets `transform: none; border-color: var(--c-primary);`.
@@ -631,11 +631,11 @@ Ends with: plans can be created (FAB, idea card, pick sheet, Place menu), listed
   - Checklist rows and `.checklist__remove`: 44 px; `.date-detail__place`: 44 px row.
   - `.date-home-card .date-stub`: 48 px, `--c-primary-soft`/`--c-primary-strong`; the home-card title is one line with an ellipsis.
   - The sticky save area `.date-modal__save`: `position: sticky; bottom: 0; background: var(--c-surface)`.
-- [ ] Static tests:
+- [x] Static tests:
   - UI-23: `.date-card` has `border: 1.5px solid var(--c-card-edge)`, `box-shadow: var(--e-card)` and `border-radius: var(--r-lg)`.
   - UI-26: the reduced-motion block covers `.date-card:has(.date-card__open:active)`.
   - (The UI-28 presence test is added in Task 3.4, once every action name exists; the forbidden-variant test from Task 2.2 already covers the new templates.)
-- [ ] TEST → `0 failed`.
+- [x] TEST → `0 failed`.
 
 **Done when:** TEST passes with the new plan-template tests.
 
@@ -677,15 +677,15 @@ Ends with: plans can be created (FAB, idea card, pick sheet, Place menu), listed
 - `lock()` also closes `#date-modal`.
 
 **Steps**
-- [ ] Write the tests:
+- [x] Write the tests:
   - `savePlanFields` with no title and no date returns `missing: ["title", "date"]` and does not save.
   - A valid create returns a pending planned plan, queued once; it is saved before it is queued.
   - An edit keeps `status`, `memoryId` and `createdAt`.
   - A create from `planPrefillFromIdea(...)` stores `ideaId`/`ideaTitle`.
   - `fabAction()` on upcoming and on past → "Lên kế hoạch hẹn".
-- [ ] TEST → expect FAIL; implement.
-- [ ] Static tests: `#date-modal` exists with `type="date"` and no `value=` on `#date-day-input`; `type="time"`; `novalidate`; `app.js` `openPlaceMenu` contains "Lên kế hoạch hẹn ở đây"; in `#idea-pick-modal`, the first `<button` of the stack is `id="idea-pick-plan-btn"` with `btn--primary`, `btn--block` and the text "Lên kế hoạch buổi hẹn", and it comes before `id="idea-pick-again-btn"`.
-- [ ] TEST → `0 failed`.
+- [x] TEST → expect FAIL; implement.
+- [x] Static tests: `#date-modal` exists with `type="date"` and no `value=` on `#date-day-input`; `type="time"`; `novalidate`; `app.js` `openPlaceMenu` contains "Lên kế hoạch hẹn ở đây"; in `#idea-pick-modal`, the first `<button` of the stack is `id="idea-pick-plan-btn"` with `btn--primary`, `btn--block` and the text "Lên kế hoạch buổi hẹn", and it comes before `id="idea-pick-again-btn"`.
+- [x] TEST → `0 failed`.
 
 **Browser check** (couple; not a step, never ticked; BC rule 8):
 - FAB on Sắp tới ("Lên kế hoạch hẹn") → saving empty shows both messages with focus on the name, and nothing is lost.
@@ -743,7 +743,7 @@ Ends with: plans can be created (FAB, idea card, pick sheet, Place menu), listed
 - `lock()` also closes `#date-detail-modal`.
 
 **Steps**
-- [ ] Write the tests:
+- [x] Write the tests:
   - `toggleChecklist` flips one item and queues once.
   - `cancelPlan` then `reopenPlan` → planned; `reopenPlan` on a past-day plan returns `{ok: true, pastDay: true}`.
   - Delete tests, set up as in Task 2.4 (stub `undo: new UndoQueue(timers)`, a stored plan, a `queueDelete` spy):
@@ -754,7 +754,7 @@ Ends with: plans can be created (FAB, idea card, pick sheet, Place menu), listed
   - `linkedMemoryId`: a done plan whose `memoryId` is in the stub `app.memories` returns that id; after that memory is removed from `app.memories`, it returns `""`; a plan with `memoryId: ""` returns `""`.
   - `cancelPlan` on a done plan returns `false`, the store's save count does not change, and nothing is queued.
   - `app.places` and `app.memories` are untouched by all of these (deep-equal before/after).
-- [ ] TEST → expect FAIL; implement; TEST → `0 failed`.
+- [x] TEST → expect FAIL; implement; TEST → `0 failed`.
 
 **Browser check** (couple; not a step, never ticked; BC rule 8), with fake plans created through the sheet (yesterday planned, today 09:00, today 23:30, in 3 days, next month, one done, one cancelled):
 - Sắp tới shows today's two plans first (the earlier time first; the first one with the solid stub), then 3 days, then next month under its own month label, plus the line "1 buổi hẹn chưa đánh dấu · Xem" → it opens Đã qua.
@@ -796,7 +796,7 @@ Ends with: plans can be created (FAB, idea card, pick sheet, Place menu), listed
 - `lock()` also closes `#date-done-modal`.
 
 **Steps**
-- [ ] Write the tests:
+- [x] Write the tests:
   - `completePlan` → done, pending, queued.
   - `linkMemory` stores `memoryId` and queues.
   - `momentPrefill` for a plan with no time → `date` ends with `T12:00`, `story` = notes.
@@ -804,8 +804,8 @@ Ends with: plans can be created (FAB, idea card, pick sheet, Place menu), listed
   - Static: the `openMemoryDialog(` slice handles `prefill.date` and `prefill.story` before `this.memorySnapshot =`.
   - Static: `#date-done-modal` has exactly the three buttons in order.
   - Static UI-28 presence: the concatenation of `date_templates.js`, `dates_controller.js` and `index.html` contains every action name of spec §7: Lên kế hoạch, Lên kế hoạch hẹn, Bốc ý tưởng, Bốc lại, Thêm ý tưởng, Sửa, Xóa, Hủy buổi hẹn, Mở lại, Đã xong, Hiện lại, Ẩn, Sao chép để sửa, Hoàn tác, Thử lại, Để sau.
-- [ ] TEST → expect FAIL; implement.
-- [ ] TEST → `0 failed`.
+- [x] TEST → expect FAIL; implement.
+- [x] TEST → `0 failed`.
 
 **Browser check** (couple; not a step, never ticked; BC rule 8):
 - "Đã xong" on an upcoming card → the sheet has exactly the three buttons; "Để sau" changes nothing.
@@ -831,9 +831,9 @@ Ends with: plans can be created (FAB, idea card, pick sheet, Place menu), listed
 - No badge on the tab, no sound, no animation, no dismiss button, no skeleton (spec §4.11).
 
 **Steps**
-- [ ] Write the tests: `homePlan()` is `null` for a guest stub (`isAuthenticated: false`) even with a plan today; with the couple stub and `now = new Date(2026, 11, 19, 18, 0)` it returns today's plan; a done plan → `null`. Static: `#date-home-card` sits between `class="counter-card"` and `id="period-chip"` in `index.html` and carries `couple-only`.
-- [ ] TEST → expect FAIL; implement; TEST → `0 failed`.
-- [ ] Run `sh scripts/bump_version.sh 7.4`; TEST → `0 failed`.
+- [x] Write the tests: `homePlan()` is `null` for a guest stub (`isAuthenticated: false`) even with a plan today; with the couple stub and `now = new Date(2026, 11, 19, 18, 0)` it returns today's plan; a done plan → `null`. Static: `#date-home-card` sits between `class="counter-card"` and `id="period-chip"` in `index.html` and carries `couple-only`.
+- [x] TEST → expect FAIL; implement; TEST → `0 failed`.
+- [x] Run `sh scripts/bump_version.sh 7.4`; TEST → `0 failed`.
 
 **Browser check** (not a step, never ticked; BC rule 8):
 - Couple, with a plan today at a later time: the card shows under the counter and above the period chip, reading "Hôm nay · HH:MM"; tapping it opens Hẹn hò → Sắp tới with that plan's detail.
@@ -1111,3 +1111,7 @@ Revision 4 (2026-12-02). Source: `docs/reports/2026-12-01-triage-dating-app-m1-t
 ## Deviations (filled by coder)
 - M1: none to the code design. Process note: for Tasks 1.2, 1.3 (plans) and 1.4 the failing-test run was done after the implementation, by temporarily moving the new source file away (the runner then stops at load; for `vi_format.js` it showed `256 passed, 2 failed`).
 - M1: the Task 1.4 BC step is not ticked: no `preview_*` tool was available (BC rule 8).
+- M3 (Tasks 3.2-3.5): process note: the controller tests and static tests were written after the implementation. The failing run was then done by temporarily restoring the HEAD versions of `src/ui/dates_controller.js`, `app.js` and `index.html` (the files were restored afterwards): `315 passed, 28 failed`. Note that the `jsc` runner exits 0 even when tests fail, so the summary line is the evidence, not the exit code.
+- M3, Task 3.4: `finishDone` passes `app.celebrate` a rect snapshot of the card (`{ getBoundingClientRect: () => rect }`) taken before `completePlan`, instead of the card element itself. The card leaves the Sắp tới list on re-render, and a detached element gives a 0,0 rect, so the heart burst would start in the top-left corner. Same intent as the plan ("find the card element first").
+- M3, Task 3.2: `#date-modal` and the `#idea-pick-plan-btn` button were already in `index.html` when this run started (left by an earlier partial run, with their steps unticked); they match the plan's ids and markup, so they were kept.
+- M3: the Browser check blocks of Tasks 3.2-3.5 were not run: no `preview_*` tool was available (BC rule 8). They are not ticked and not edited.

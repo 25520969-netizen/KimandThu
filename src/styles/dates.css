@@ -56,6 +56,8 @@
 @keyframes idea-reveal { from { opacity: 0; transform: scale(0.96); } }
 @media (prefers-reduced-motion: reduce) {
   .idea-pick__idea.is-revealing { animation: none; }
+  .date-card:has(.date-card__open:active) { transform: none; border-color: var(--c-primary); }
+  .date-card.is-highlighted { animation: none; }
 }
 
 .idea-pick .sheet__card { text-align: center; }
@@ -65,3 +67,153 @@
 .idea-pick .sheet__actions .btn .ui-icon { width: 18px; height: 18px; }
 .idea-pick .sheet__actions--stack { align-items: stretch; }
 .idea-pick [hidden] { display: none; }
+
+/* ---------- plans ---------- */
+.date-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding: var(--s-3);
+  border: 1.5px solid var(--c-card-edge);
+  border-radius: var(--r-lg);
+  background: var(--c-surface);
+  box-shadow: var(--e-card);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 160px;
+}
+.date-card__open {
+  display: flex;
+  align-items: stretch;
+  gap: var(--s-3);
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--c-text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.date-card:has(.date-card__open:active) { transform: scale(0.98); transition: transform var(--m-fast) var(--ease-out); }
+.date-card__open:active { transform: none; }
+.date-card:has(:focus-visible) { outline: 2px solid var(--c-focus); outline-offset: 2px; }
+.date-card__text { display: flex; flex: 1; flex-direction: column; gap: var(--s-1); min-width: 0; }
+.date-card__title { display: -webkit-box; margin: 0; }
+.date-card__meta { display: block; overflow: hidden; color: var(--c-muted); text-overflow: ellipsis; white-space: nowrap; }
+.date-card__meta .ui-icon, .date-card__progress .ui-icon { width: 14px; height: 14px; vertical-align: -2px; margin-inline-end: var(--s-1); }
+.date-card__status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.date-card__progress { display: inline-flex; align-items: center; color: var(--c-muted); }
+.date-card__actions { display: flex; align-items: center; gap: var(--s-2); }
+.date-card__actions .btn { position: relative; height: 40px; min-height: 40px; min-width: 44px; padding-inline: var(--s-4); }
+.date-card__actions .btn::after { content: ""; position: absolute; inset: -2px 0; }
+.date-card__more { margin-inline-start: auto; }
+.date-card__memory { padding-inline: 0; }
+.date-card.is-highlighted { animation: date-highlight 360ms var(--ease-out); }
+@keyframes date-highlight { 50% { background: var(--c-primary-soft); } }
+
+.date-stub {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  min-height: 80px;
+  border-radius: calc(var(--r-lg) - var(--s-3));
+  font: 600 var(--t-meta-size)/var(--t-meta-lh) var(--font-body);
+}
+.date-stub__day { font: 800 1.75rem/1 var(--font-display); font-variant-numeric: tabular-nums; }
+.date-stub--next { background: var(--c-primary); color: var(--c-on-primary); }
+.date-stub--soft { background: var(--c-primary-soft); color: var(--c-primary-strong); }
+.date-stub--past { background: var(--c-sunken); color: var(--c-muted); }
+
+.date-pill {
+  flex: none;
+  padding: 2px var(--s-2);
+  border-radius: var(--r-pill);
+  background: var(--c-primary-soft);
+  color: var(--c-primary-strong);
+  font: 500 var(--t-meta-size)/var(--t-meta-lh) var(--font-body);
+  font-variant-numeric: tabular-nums;
+}
+.date-status--cancelled { color: var(--c-muted); }
+.date-overdue {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--c-text);
+  font: 500 var(--t-meta-size)/var(--t-meta-lh) var(--font-body);
+  text-align: start;
+  cursor: pointer;
+}
+.date-overdue .ui-icon { color: var(--c-warn); }
+.dates-panel .month-label { margin-block: var(--s-3); }
+.date-card + .month-label { margin-top: var(--s-4); }
+
+.date-skeleton {
+  display: flex;
+  gap: var(--s-3);
+  height: 104px;
+  padding: var(--s-3);
+  border: 1.5px solid var(--c-card-edge);
+  border-radius: var(--r-lg);
+  background: var(--c-surface);
+}
+.date-skeleton__stub { flex: none; width: 64px; }
+.date-skeleton__bars { display: flex; flex: 1; flex-direction: column; gap: var(--s-1); }
+
+/* ---------- plan sheet and detail ---------- */
+.date-modal__save { position: sticky; bottom: 0; padding-block: var(--s-3); background: var(--c-surface); }
+.date-modal__row { display: flex; gap: var(--s-3); align-items: flex-start; }
+.date-modal__row > .field { flex: 1; min-width: 0; }
+.date-modal__row [hidden] { display: none; }
+.date-modal__hint { font-weight: 400; color: var(--c-muted); }
+.date-modal__from { margin: 0 0 var(--s-3); }
+.date-modal [hidden] { display: none; }
+.checklist { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.checklist__row { display: flex; align-items: center; gap: var(--s-2); min-height: 44px; }
+.checklist__item { display: flex; flex: 1; align-items: center; gap: var(--s-3); min-width: 0; min-height: 44px; cursor: pointer; }
+.checklist__item span, .checklist__row > span { overflow-wrap: anywhere; }
+label.checklist__row { gap: var(--s-3); cursor: pointer; }
+.checklist__row input[type="checkbox"] { flex: none; width: 20px; height: 20px; accent-color: var(--c-primary); }
+.checklist__remove { flex: none; width: 44px; height: 44px; }
+.date-modal__add { display: flex; gap: var(--s-2); margin-top: var(--s-2); }
+.date-modal__add input { flex: 1; min-width: 0; }
+.date-modal__label-row { display: flex; align-items: baseline; justify-content: space-between; }
+
+.date-detail .sheet__header { gap: var(--s-3); }
+.date-detail__section { display: flex; flex-direction: column; gap: var(--s-1); margin-top: var(--s-4); }
+.date-detail__heading { display: flex; align-items: baseline; justify-content: space-between; margin: 0; }
+.date-detail__place {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--c-text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.date-detail__place-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.date-detail__place .ui-icon:last-child { color: var(--c-muted); }
+.date-detail__place--gone { margin: 0; cursor: default; }
+.date-detail__directions { margin-top: var(--s-2); }
+.date-detail__budget { display: flex; align-items: center; gap: var(--s-2); margin: var(--s-3) 0 0; }
+.date-detail__notes { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+.date-detail .sheet__actions { flex-wrap: wrap; }
+.date-detail__memory { padding-inline: 0; }
+
+/* ---------- home card ---------- */
+.date-home[hidden] { display: none; }
+.date-home-card .date-stub { width: 48px; min-height: 48px; }
+.date-home-card .date-stub__day { font-size: 1.25rem; }
+.date-home-card__title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

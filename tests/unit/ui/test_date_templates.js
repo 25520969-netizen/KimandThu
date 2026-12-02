@@ -105,3 +105,148 @@ test("date templates: no handler attribute and no emoji in any output", () => {
     assertEqual(DT_PICTO.test(html), false);
   });
 });
+
+// ---------- plan templates (Task 3.1) ----------
+
+const DT_TODAY = "2026-12-19";
+
+function dtPlan(extra) {
+  return Object.assign({ id: "plan-1", title: "Picnic", date: "2026-12-22", time: "17:30", placeId: "", placeName: "", checklist: [],
+    budget: "", notes: "", status: "planned", ideaId: "", ideaTitle: "", memoryId: "", createdAt: 1, updatedAt: 1 }, extra || {});
+}
+
+function dtCard(plan, extra) {
+  return datePlanCardHtml(plan, Object.assign({ todayIso: DT_TODAY, variant: "upcoming", place: null, memoryId: "" }, extra || {}));
+}
+
+test("date plan templates: UI-27 user text is inert in the card, detail, checklist, aria-labels and home card", () => {
+  const evil = dtPlan({ title: DT_EVIL, placeName: DT_EVIL, budget: DT_EVIL, notes: DT_EVIL, checklist: [{ text: DT_EVIL, done: false }] });
+  const outputs = [
+    dtCard(evil, { place: { name: DT_EVIL, deleted: false } }),
+    dtCard(evil, { place: { name: DT_EVIL, deleted: true }, variant: "past" }),
+    planDetailBodyHtml(evil, { place: { name: DT_EVIL, deleted: false, mapsUrl: "" } }),
+    planDetailBodyHtml(evil, { place: { name: DT_EVIL, deleted: true } }),
+    checklistEditorRowHtml({ text: DT_EVIL, done: true }, 0),
+    homeDatePlanCardHtml(evil, { todayIso: DT_TODAY })
+  ];
+  outputs.forEach((html) => {
+    assertEqual(html.indexOf("<img"), -1);
+    assertTrue(html.indexOf("&lt;img") !== -1, "escaped text");
+    const withoutValues = html.replace(/"[^"]*"/g, '""');
+    assertEqual(/<[a-z][^>]*\son[a-z]+\s*=/i.test(withoutValues), false, "no handler attribute inside a tag");
+  });
+  assertTrue(dtCard(evil).indexOf('aria-label="&lt;img') !== -1, "aria-label of the open button");
+  assertTrue(checklistEditorRowHtml({ text: DT_EVIL, done: false }, 0).indexOf('aria-label="Bỏ: &lt;img') !== -1);
+});
+
+test("date plan templates: UI-6 the open button holds one button and the actions sit outside it", () => {
+  const html = dtCard(dtPlan());
+  const open = html.slice(html.indexOf('<button type="button" class="date-card__open"'), html.indexOf("</button>") + 9);
+  assertEqual((open.match(/<button/g) || []).length, 1);
+  assertTrue(html.indexOf('<div class="date-card__actions">') > open.length, "actions after the open button");
+  assertTrue(html.indexOf('data-action="plan-done"') > open.length && html.indexOf('data-action="plan-menu"') > open.length);
+  assertTrue(html.indexOf('aria-label="Picnic, Thứ Ba 22/12/2026 17:30"') !== -1, html);
+});
+
+test("date plan templates: UI-6 time, place, pill, checklist and pending appear only when they apply", () => {
+  const bare = dtCard(dtPlan({ time: "" }));
+  assertEqual(bare.indexOf("date-card__meta"), -1);
+  assertEqual(bare.indexOf("đã chuẩn bị"), -1);
+  assertEqual(bare.indexOf("Chưa đồng bộ"), -1);
+  const full = dtCard(dtPlan({ checklist: [{ text: "a", done: true }, { text: "b", done: false }], syncState: "pending" }),
+    { place: { name: "Hồ Tây", deleted: false } });
+  assertTrue(full.indexOf("17:30") !== -1 && full.indexOf("Hồ Tây") !== -1);
+  assertTrue(full.indexOf("1/2 đã chuẩn bị") !== -1 && full.indexOf("Chưa đồng bộ") !== -1);
+  assertEqual(dtCard(dtPlan({ time: "" }), { place: { name: "Hồ Tây", deleted: false } }).indexOf("17:30"), -1);
+  assertTrue(dtCard(dtPlan({ date: "2026-12-21" })).indexOf("Còn 2 ngày") !== -1);
+  assertTrue(dtCard(dtPlan({ date: "2027-01-18" })).indexOf("Còn 30 ngày") !== -1);
+  assertEqual(dtCard(dtPlan({ date: "2027-01-19" })).indexOf("date-pill"), -1);
+  assertTrue(dtCard(dtPlan({ date: DT_TODAY })).indexOf("Hôm nay") !== -1);
+  assertTrue(dtCard(dtPlan(), { place: { name: "Đã xóa", deleted: true } }).indexOf('class="muted"') !== -1);
+});
+
+test("date plan templates: stub variants and the next card class", () => {
+  assertTrue(dtCard(dtPlan(), { variant: "next" }).indexOf("date-stub--next") !== -1);
+  assertTrue(dtCard(dtPlan(), { variant: "next" }).indexOf("date-card--next") !== -1);
+  assertTrue(dtCard(dtPlan()).indexOf("date-stub--soft") !== -1);
+  assertTrue(dtCard(dtPlan({ date: "2026-12-10" }), { variant: "past" }).indexOf("date-stub--past") !== -1);
+  const stub = dateStubHtml("2026-12-19", "next");
+  assertTrue(stub.indexOf(">T7<") !== -1 && stub.indexOf(">19<") !== -1 && stub.indexOf(">Th 12<") !== -1, stub);
+  assertTrue(stub.indexOf('aria-hidden="true"') !== -1);
+});
+
+test("date plan templates: UI-8 done, cancelled and overdue cards", () => {
+  const past = { variant: "past" };
+  const done = dtPlan({ status: "done", date: "2026-12-10", memoryId: "mem-1" });
+  const withMemory = dtCard(done, { variant: "past", memoryId: "mem-1" });
+  assertTrue(withMemory.indexOf("Đã xong") !== -1 && withMemory.indexOf('data-action="view-memory"') !== -1 && withMemory.indexOf('data-memory-id="mem-1"') !== -1);
+  assertEqual(withMemory.indexOf("save-memory"), -1);
+  const lost = dtCard(done, { variant: "past", memoryId: "" });
+  assertTrue(lost.indexOf('data-action="save-memory"') !== -1 && lost.indexOf("Lưu thành khoảnh khắc") !== -1);
+  assertEqual(lost.indexOf("view-memory"), -1);
+  const cancelled = dtCard(dtPlan({ status: "cancelled", date: "2026-12-12" }), past);
+  assertTrue(cancelled.indexOf("Đã hủy") !== -1 && cancelled.indexOf(icon("x-circle", { size: 14 })) !== -1);
+  assertEqual(cancelled.indexOf('data-action="plan-done"'), -1);
+  assertTrue(cancelled.indexOf('data-action="plan-menu"') !== -1);
+  const overdue = dtCard(dtPlan({ date: "2026-12-18" }), past);
+  assertTrue(overdue.indexOf("Chưa đánh dấu") !== -1 && overdue.indexOf("Đã xong") !== -1 && overdue.indexOf("Hủy buổi hẹn") !== -1);
+});
+
+test("date plan templates: detail body renders only sections that have data", () => {
+  const empty = planDetailBodyHtml(dtPlan(), { place: null });
+  assertEqual(empty, "");
+  const full = planDetailBodyHtml(dtPlan({ budget: "300k", notes: "Áo khoác", checklist: [{ text: "Đệm", done: true }, { text: "Nước", done: false }] }),
+    { place: { name: "Hồ Tây", deleted: false, mapsUrl: "https://maps.google.com/?q=x" } });
+  assertTrue(full.indexOf('data-action="open-place"') !== -1 && full.indexOf("Chỉ đường") !== -1);
+  assertTrue(full.indexOf("Ngân sách: 300k") !== -1 && full.indexOf("Cần chuẩn bị") !== -1 && full.indexOf("1/2") !== -1);
+  assertTrue(full.indexOf('data-check-index="0" checked') !== -1 && full.indexOf('data-check-index="1">') !== -1);
+  assertTrue(full.indexOf("Ghi chú") !== -1 && full.indexOf("Áo khoác") !== -1);
+  const unsafe = planDetailBodyHtml(dtPlan(), { place: { name: "Hồ Tây", deleted: false, mapsUrl: "javascript:alert(1)" } });
+  assertEqual(unsafe.indexOf("Chỉ đường"), -1);
+  assertEqual(unsafe.indexOf("javascript:"), -1);
+  const gone = planDetailBodyHtml(dtPlan(), { place: { name: "Quán cũ", deleted: true } });
+  assertTrue(gone.indexOf("Quán cũ") !== -1 && gone.indexOf("open-place") === -1);
+  assertTrue(full.indexOf('rel="noopener noreferrer"') !== -1);
+});
+
+test("date plan templates: detail actions by state", () => {
+  const opts = { todayIso: DT_TODAY, memoryId: "" };
+  const planned = planDetailActionsHtml(dtPlan(), opts);
+  assertTrue(planned.indexOf('btn--primary" data-action="plan-done"') !== -1 && planned.indexOf('data-action="plan-edit"') !== -1);
+  const overdue = planDetailActionsHtml(dtPlan({ date: "2026-12-18" }), opts);
+  assertTrue(overdue.indexOf('data-action="plan-done"') !== -1);
+  const done = dtPlan({ status: "done" });
+  assertTrue(planDetailActionsHtml(done, opts).indexOf("Lưu thành khoảnh khắc") !== -1);
+  assertTrue(planDetailActionsHtml(done, { todayIso: DT_TODAY, memoryId: "mem-9" }).indexOf("Xem khoảnh khắc ›") !== -1);
+  const cancelled = planDetailActionsHtml(dtPlan({ status: "cancelled" }), opts);
+  assertTrue(cancelled.indexOf('data-action="plan-reopen"') !== -1 && cancelled.indexOf("plan-done") === -1);
+});
+
+test("date plan templates: home card label, overdue notice, skeleton and checklist row", () => {
+  const home = homeDatePlanCardHtml(dtPlan({ date: DT_TODAY }), { todayIso: DT_TODAY });
+  assertTrue(home.indexOf('aria-label="Buổi hẹn sắp tới: Picnic, Hôm nay 17:30"') !== -1, home);
+  assertTrue(home.indexOf("otd-row date-home-card") !== -1 && home.indexOf("Hôm nay · 17:30") !== -1 && home.indexOf('data-id="plan-1"') !== -1);
+  assertTrue(homeDatePlanCardHtml(dtPlan({ date: "2026-12-20", time: "" }), { todayIso: DT_TODAY }).indexOf("Ngày mai") !== -1);
+  assertTrue(overdueNoticeHtml(2).indexOf("2 buổi hẹn chưa đánh dấu · Xem ›") !== -1 && overdueNoticeHtml(2).indexOf('data-action="show-past"') !== -1);
+  assertTrue(datePlanSkeletonHtml().indexOf('aria-hidden="true"') !== -1);
+  const row = checklistEditorRowHtml({ text: "Đệm", done: true }, 3);
+  assertTrue(row.indexOf('data-remove-index="3"') !== -1 && row.indexOf('data-check-index="3" checked') !== -1 && row.indexOf('aria-label="Bỏ: Đệm"') !== -1);
+});
+
+test("date plan templates: the idea card and the empty upcoming state offer a plan button", () => {
+  assertTrue(ideaCardHtml(dtIdea()).indexOf('data-action="plan-from-idea"') !== -1);
+  assertEqual(ideaCardHtml(dtIdea({ hidden: true })).indexOf("plan-from-idea"), -1);
+  assertTrue(plansEmptyHtml("upcoming").indexOf('data-action="new-plan"') !== -1);
+  assertTrue(plansEmptyHtml("upcoming").indexOf("Lên kế hoạch") < plansEmptyHtml("upcoming").indexOf("Xem ý tưởng"));
+});
+
+test("date plan templates: no handler attribute and no emoji in any plan output", () => {
+  const plan = dtPlan({ checklist: [{ text: "a", done: false }], budget: "b", notes: "n" });
+  const outputs = [dtCard(plan), dtCard(dtPlan({ status: "done" }), { variant: "past" }), dtCard(dtPlan({ status: "cancelled" }), { variant: "past" }),
+    datePlanSkeletonHtml(), overdueNoticeHtml(1), planDetailBodyHtml(plan, { place: { name: "x", deleted: false, mapsUrl: "https://a.b/c" } }),
+    planDetailActionsHtml(plan, { todayIso: DT_TODAY, memoryId: "" }), checklistEditorRowHtml(plan.checklist[0], 0), homeDatePlanCardHtml(plan, { todayIso: DT_TODAY })];
+  outputs.forEach((html) => {
+    assertEqual(/\son[a-z]+\s*=/.test(html), false);
+    assertEqual(DT_PICTO.test(html), false);
+  });
+});

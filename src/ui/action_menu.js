@@ -49,6 +49,7 @@
     if (!menu || menu.hidden) return;
     menu.hidden = true;
     menu.textContent = "";
+    if (menu.parentNode !== root.document.body) root.document.body.appendChild(menu);
     if (outsideHandler) root.document.removeEventListener("pointerdown", outsideHandler, true);
     outsideHandler = null;
     if (root.appShell) root.appShell.overlays.closed(OVERLAY_TOKEN);
@@ -70,6 +71,8 @@
     currentAnchor = options.anchor;
     menu.textContent = "";
     options.items.forEach((item) => menu.appendChild(buildItem(item, close)));
+    const host = options.anchor && options.anchor.closest ? options.anchor.closest("dialog[open]") : null;
+    if (host && menu.parentNode !== host) host.appendChild(menu);
     menu.hidden = false;
     place(menu, options.anchor);
     menu.onkeydown = (event) => {

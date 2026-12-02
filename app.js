@@ -628,7 +628,7 @@ class JourneyApp {
 
   /**
    * Opens the add / edit moment sheet.
-   * @param {{prefill?: {title: string, location: string, placeId: string}, edit?: object}} [opts]
+   * @param {{prefill?: {title: string, location: string, placeId: string, date?: string, story?: string}, edit?: object, onSaved?: function(object): void}} [opts]
    */
   openMemoryDialog(opts = {}) {
     if (!this.isAuthenticated) {
@@ -637,6 +637,7 @@ class JourneyApp {
     }
     const edit = opts.edit || null;
     const prefill = opts.prefill || null;
+    this.memorySavedCallback = typeof opts.onSaved === "function" ? opts.onSaved : null;
     this.editingMemoryId = edit ? String(edit.id) : "";
     this.pendingMemoryPlaceId = prefill ? prefill.placeId : "";
     this.memoryForm.reset();
@@ -654,6 +655,8 @@ class JourneyApp {
     if (prefill) {
       document.getElementById("memory-title-input").value = prefill.title;
       this.memoryLocationInput.value = prefill.location;
+      if (prefill.date) this.memoryDateInput.value = prefill.date;
+      if (prefill.story) document.getElementById("memory-story-input").value = prefill.story;
     }
     this.autoGrow(document.getElementById("memory-story-input"));
     const save = document.getElementById("save-memory-btn");
@@ -702,8 +705,11 @@ class JourneyApp {
       ? this.saveEditedMemory(this.editingMemoryId, { title, date, location, story })
       : this.saveNewMemory({ title, date, location, story, image: this.memoryImageInput.value.trim() });
     if (!saved) return;
+    const onSaved = editing ? null : this.memorySavedCallback;
+    this.memorySavedCallback = null;
     this.memoryModal.close();
     this.afterMemorySaved(saved.id, editing);
+    if (onSaved) onSaved(saved);
   }
 
   saveNewMemory(fields) {
@@ -1480,7 +1486,7 @@ class JourneyApp {
     }).join("");
 
     this.attachImageFallbacks(container);
-    if (window.appShell) window.appShell.observeMonthLabels(container);
+    if (window.appShell && this.currentView !== "dates") window.appShell.observeMonthLabels(container);
   }
 
   renderTimelineEmpty(container) {
@@ -2066,6 +2072,8 @@ class JourneyApp {
       this.calculateAllDistancesAndRoutes(false);
     } else if (viewName === "dates" && this.dates) {
       this.dates.show();
+    } else if (viewName === "moments" && window.appShell) {
+      window.appShell.observeMonthLabels(this.timelineContainer);
     } else if (viewName === "be") {
       this.renderBePage();
     }
@@ -2949,6 +2957,12 @@ class JourneyApp {
     const place = this.places.find((p) => String(p.id) === String(placeId));
     if (!place) return;
     const items = [{ label: "Sửa", icon: "edit", onSelect: () => this.openPlaceDialog({ place: place }) }];
+    if (this.dates) {
+      items.push({
+        label: "Lên kế hoạch hẹn ở đây", icon: "calendar",
+        onSelect: () => this.dates.openPlanSheet({ prefill: planPrefillFromPlace(place) })
+      });
+    }
     if (place.visited) items.push({ label: "Chuyển về Muốn đi", icon: "pin", onSelect: () => this.unmarkPlaceVisited(placeId) });
     items.push({ label: "Xóa", icon: "trash", danger: true, onSelect: () => this.deletePlace(placeId) });
     actionMenu.open({ anchor: anchor, items: items });
@@ -3289,6 +3303,7 @@ class JourneyApp {
         this.firstSyncDone = true;
         this.renderTimeline();
         this.renderPlaces();
+        if (this.dates) this.dates.refresh();
       }
       this.scheduleNextPoll();
     }

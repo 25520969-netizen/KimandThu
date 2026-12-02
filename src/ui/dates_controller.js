@@ -1,7 +1,7 @@
 /**
- * Hẹn hò screens: segments, ideas bank, idea sheet, random pick. Local-first: every change is saved to the
+ * Hẹn hò screens: segments, ideas bank, plans, sheets, home card. Local-first: every change is saved to the
  * dates store first, then queued (the sync seam, implemented later). Non-DOM methods work with doc: null.
- * Depends on: date_ideas.js, date_ideas_seed.js, date_templates.js, route.js, confirmSheet, actionMenu, icon.
+ * Depends on: date_ideas.js, date_ideas_seed.js, date_plans.js, date_templates.js, route.js, confirmSheet, actionMenu, icon.
  */
 (function (root) {
   "use strict";
@@ -9,6 +9,11 @@
   const TOAST_FAIL = "Chưa lưu được. Thử lại nhé.";
   const TOAST_OFFLINE = "Đã lưu trên máy, sẽ đồng bộ khi có mạng.";
   const UNDO_KEY_PREFIX = "date_idea:";
+  const PLAN_UNDO_KEY_PREFIX = "date_plan:";
+  const HIGHLIGHT_MS = 360;
+  const HOME_CARD_REFRESH_MS = 60000;
+  const SKELETON_CARDS = 3;
+  const MISSING_PLACE_VALUE = "__missing__";
   const ID_RANDOM_RANGE = 1e6;
   const DEFAULT_IDEA_CATEGORY = "an-uong";
   const DATES_TABS = ["upcoming", "ideas", "past"];
@@ -34,6 +39,11 @@
       this.tabScroll = {};
       this.editingIdeaId = "";
       this.ideaSnapshot = "";
+      this.planForm = { editingId: "", ideaId: "", ideaTitle: "", storedPlaceId: "", storedPlaceName: "", checklist: [] };
+      this.planSnapshot = "";
+      this.detailPlanId = "";
+      this.doneId = "";
+      this.pickedIdea = null;
     }
 
     init() {
@@ -102,7 +112,7 @@
 
     fabAction() {
       if (this.route.datesTab === "ideas") return { label: "Thêm ý tưởng", run: () => this.openIdeaSheet() };
-      return null;
+      return { label: "Lên kế hoạch hẹn", run: () => this.openPlanSheet() };
     }
 
     // ---------- persistence and the sync seam ----------
@@ -232,10 +242,140 @@
       return pick;
     }
 
+    // ---------- plans: save, status, checklist, delete with undo ----------
+
+    todayIso() {
+      return root.formatLocalDate(this.now());
+    }
+
+    commitPlans(nextPlans, changedRecord) {
+      if (!this.store.savePlans(nextPlans)) return false;
+      this.plans = nextPlans;
+      if (changedRecord) this.queueRecord("plan", changedRecord);
+      this.refresh();
+      this.refreshDetail();
+      return true;
+    }
+
+    /** Applies change(plan) to one plan, marks it pending, commits and queues it. */
+    updatePlan(id, change) {
+      const current = this.plans.find((p) => p.id === id);
+      if (!current) return false;
+      const record = Object.assign({}, change(current), { syncState: "pending" });
+      return this.commitPlans(this.plans.map((p) => (p.id === id ? record : p)), record);
+    }
+
+    /** @returns {{record: (object|null), missing: string[]}} */
+    savePlanFields(fields, editingId) {
+      const missing = missingPlanFields(fields);
+      if (missing.length) return { record: null, missing: missing };
+      const now = this.now().getTime();
+      let record;
+      let next;
+      if (editingId) {
+        const updated = updateDatePlan(this.plans, editingId, fields, now);
+        const found = updated.find((p) => p.id === editingId);
+        if (!found) return { record: null, missing: [] };
+        record = Object.assign({}, found, { syncState: "pending" });
+        next = updated.map((p) => (p.id === editingId ? record : p));
+      } else {
+        record = Object.assign(createDatePlan(fields, { id: this.newId("plan"), now: now }), { syncState: "pending" });
+        next = this.plans.concat([record]);
+      }
+      return { record: this.commitPlans(next, record) ? record : null, missing: [] };
+    }
+
+    changeStatus(id, status) {
+      const current = this.plans.find((p) => p.id === id);
+      if (!current || current.status === status || !canChangePlanStatus(current.status, status)) return false;
+      const now = this.now().getTime();
+      return this.updatePlan(id, (p) => setDatePlanStatus([p], id, status, now)[0]);
+    }
+
+    completePlan(id) {
+      return this.changeStatus(id, "done");
+    }
+
+    cancelPlan(id) {
+      return this.changeStatus(id, "cancelled");
+    }
+
+    reopenPlan(id) {
+      const current = this.plans.find((p) => p.id === id);
+      const pastDay = Boolean(current) && current.date < this.todayIso();
+      return { ok: this.changeStatus(id, "planned"), pastDay: pastDay };
+    }
+
+    toggleChecklist(id, index) {
+      const current = this.plans.find((p) => p.id === id);
+      if (!current || !current.checklist[index]) return false;
+      const now = this.now().getTime();
+      return this.updatePlan(id, (p) => toggleChecklistItem([p], id, index, now)[0]);
+    }
+
+    linkMemory(planId, memoryId) {
+      const now = this.now().getTime();
+      return this.updatePlan(planId, (p) => linkPlanMemory([p], planId, memoryId, now)[0]);
+    }
+
+    momentPrefill(id) {
+      const plan = this.plans.find((p) => p.id === id);
+      return plan ? momentPrefillFromPlan(plan, this.app.places) : null;
+    }
+
+    /** The id of the plan's Moment when that Moment still exists, otherwise "". */
+    linkedMemoryId(plan) {
+      const memory = resolvePlanMemory(plan, this.app.memories);
+      return memory ? plan.memoryId : "";
+    }
+
+    removePlanLocally(id) {
+      const kept = this.plans.find((p) => p.id === id);
+      if (!kept) return null;
+      const next = removeDatePlan(this.plans, id);
+      if (!this.store.savePlans(next)) return null;
+      this.plans = next;
+      this.pendingDeleteIds.plan.add(id);
+      this.refresh();
+      return kept;
+    }
+
+    deletePlanWithUndo(id) {
+      const kept = this.removePlanLocally(id);
+      if (kept) this.app.undo.schedule(PLAN_UNDO_KEY_PREFIX + id, () => this.commitPlanDelete(id));
+      return kept;
+    }
+
+    commitPlanDelete(id) {
+      this.pendingDeleteIds.plan.delete(id);
+      if (this.plans.some((p) => p.id === id)) {
+        const next = removeDatePlan(this.plans, id);
+        if (this.store.savePlans(next)) this.plans = next;
+      }
+      if (!this.deletedIds.plan.includes(id)) {
+        this.deletedIds.plan.push(id);
+        this.store.saveDeletedIds("plan", this.deletedIds.plan);
+      }
+      this.queueDelete("plan", id);
+      this.refresh();
+    }
+
+    undoPlanDelete(id, kept) {
+      if (!this.app.undo.cancel(PLAN_UNDO_KEY_PREFIX + id)) return false;
+      this.pendingDeleteIds.plan.delete(id);
+      if (!this.plans.some((p) => p.id === id)) this.commitPlans(this.plans.concat([kept]));
+      return true;
+    }
+
+    homePlan() {
+      return this.app.isAuthenticated ? nextHomeDatePlan(this.plans, this.now()) : null;
+    }
+
     // ---------- rendering ----------
 
     refresh() {
       if (!this.doc) return;
+      this.renderHomeCard();
       if (this.app.currentView === "dates") this.render();
     }
 
@@ -254,12 +394,65 @@
         this.lock();
         return;
       }
-      const error = this.plansError ? datesErrorHtml("plans") : null;
-      this.panelsHtml("upcoming", error || plansEmptyHtml("upcoming"));
-      this.panelsHtml("past", error || plansEmptyHtml("past"));
-      this.byId("count-dates-upcoming").textContent = "0";
-      this.byId("count-dates-past").textContent = "0";
+      this.renderPlans();
       this.renderIdeas();
+    }
+
+    shouldShowPlansSkeleton() {
+      const config = this.app.config;
+      return Boolean(config && config.apiUrl) && this.app.firstSyncDone !== true && this.plans.length === 0;
+    }
+
+    planPlaceInfo(plan) {
+      const link = resolvePlanPlace(plan, this.app.places);
+      return link ? { name: link.name, deleted: link.deleted } : null;
+    }
+
+    planCardHtml(plan, variant, todayIso) {
+      return datePlanCardHtml(plan, {
+        todayIso: todayIso, variant: variant, place: this.planPlaceInfo(plan), memoryId: this.linkedMemoryId(plan)
+      });
+    }
+
+    monthGroupsHtml(sorted, variantOf, todayIso) {
+      return groupPlansByMonth(sorted).map((group) => root.monthLabelHtml(group.month) + '<div class="dates-list">' +
+        group.plans.map((plan) => this.planCardHtml(plan, variantOf(plan), todayIso)).join("") + "</div>").join("");
+    }
+
+    renderPlans() {
+      const todayIso = this.todayIso();
+      const upcoming = upcomingDatePlans(this.plans, todayIso);
+      const past = pastDatePlans(this.plans, todayIso);
+      this.byId("count-dates-upcoming").textContent = String(upcoming.length);
+      this.byId("count-dates-past").textContent = String(past.length);
+      if (this.plansError) {
+        this.panelsHtml("upcoming", datesErrorHtml("plans"));
+        this.panelsHtml("past", datesErrorHtml("plans"));
+        return;
+      }
+      if (this.shouldShowPlansSkeleton()) {
+        const skeleton = datePlanSkeletonHtml().repeat(SKELETON_CARDS);
+        this.panelsHtml("upcoming", skeleton);
+        this.panelsHtml("past", skeleton);
+        return;
+      }
+      const overdue = overduePlanCount(this.plans, todayIso);
+      const first = upcoming[0];
+      const upcomingBody = upcoming.length
+        ? this.monthGroupsHtml(upcoming, (plan) => (plan === first ? "next" : "upcoming"), todayIso) : plansEmptyHtml("upcoming");
+      this.panelsHtml("upcoming", (overdue ? overdueNoticeHtml(overdue) : "") + upcomingBody);
+      this.panelsHtml("past", past.length ? this.monthGroupsHtml(past, () => "past", todayIso) : plansEmptyHtml("past"));
+      const panel = this.byId("dates-panel-" + this.route.datesTab);
+      const shell = this.doc.defaultView ? this.doc.defaultView.appShell : null;
+      if (panel && shell && this.route.datesTab !== "ideas") shell.observeMonthLabels(panel);
+    }
+
+    renderHomeCard() {
+      const holder = this.doc ? this.byId("date-home-card") : null;
+      if (!holder) return;
+      const plan = this.homePlan();
+      holder.innerHTML = plan ? homeDatePlanCardHtml(plan, { todayIso: this.todayIso() }) : "";
+      holder.hidden = !plan;
     }
 
     placeNameOf(idea) {
@@ -306,6 +499,10 @@
       if (random) random.addEventListener("click", () => this.openPick());
       this.bindIdeaSheet();
       this.bindPickSheet();
+      this.bindPlanSheet();
+      this.bindDetailSheet();
+      this.bindDoneSheet();
+      this.bindHomeCard();
     }
 
     onViewClick(event) {
@@ -333,7 +530,34 @@
         "unhide-all": () => this.unhideAllSeedIdeas(),
         "retry-ideas": () => { this.load(); this.render(); },
         "retry-plans": () => { this.load(); this.render(); },
-        "show-ideas": () => this.selectTab("ideas")
+        "show-ideas": () => this.selectTab("ideas"),
+        "new-plan": () => this.openPlanSheet(),
+        "plan-from-idea": () => this.planFromIdea(id),
+        "show-past": () => this.selectTab("past")
+      };
+      if (handlers[action]) handlers[action]();
+      else this.runPlanAction(action, id, anchor, "card");
+    }
+
+    planFromIdea(id) {
+      const idea = this.ideaView().list.find((i) => i.id === id);
+      if (idea) this.openPlanSheet({ prefill: planPrefillFromIdea(idea) });
+    }
+
+    /** Actions on one plan, from a card (where "card") or from the detail sheet (where "detail"). */
+    runPlanAction(action, id, anchor, where) {
+      const plan = this.plans.find((p) => p.id === id);
+      if (!plan) return;
+      const handlers = {
+        "open-plan": () => this.openPlanDetail(id),
+        "plan-menu": () => this.openPlanMenu(plan, anchor, where),
+        "plan-done": () => this.openDoneSheet(id),
+        "plan-cancel": () => this.confirmCancelPlan(id),
+        "plan-reopen": () => this.reopenWithToast(id),
+        "plan-edit": () => this.editPlan(plan),
+        "view-memory": () => this.viewMemory(id),
+        "save-memory": () => this.saveMemoryFor(id),
+        "open-place": () => this.openPlanPlace(plan)
       };
       if (handlers[action]) handlers[action]();
     }
@@ -479,6 +703,11 @@
       const modal = this.byId("idea-pick-modal");
       if (!modal) return;
       this.byId("idea-pick-again-btn").addEventListener("click", () => this.pickAgain());
+      this.byId("idea-pick-plan-btn").addEventListener("click", () => {
+        const idea = this.pickedIdea;
+        modal.close();
+        if (idea) this.openPlanSheet({ prefill: planPrefillFromIdea(idea) });
+      });
       this.byId("cancel-idea-pick-btn").addEventListener("click", () => modal.close());
       modal.addEventListener("close", () => {
         const opener = this.byId("idea-random-btn");
@@ -507,6 +736,7 @@
 
     showPick(candidates) {
       const idea = this.nextPick(candidates);
+      this.pickedIdea = idea;
       const holder = this.byId("idea-pick-idea");
       this.byId("idea-pick-title").textContent = idea.title;
       this.byId("idea-pick-meta").textContent = ideaMetaText(idea);
@@ -522,6 +752,370 @@
       holder.classList.add("is-revealing");
     }
 
+    // ---------- plan sheet ----------
+
+    planFormFields() {
+      const form = this.planForm;
+      const select = this.byId("date-place-select").value;
+      const place = (this.app.places || []).find((p) => p.id === select);
+      let placeId = place ? place.id : "";
+      let placeName = place ? place.name : "";
+      if (select === MISSING_PLACE_VALUE) {
+        placeId = form.storedPlaceId;
+        placeName = form.storedPlaceName;
+      }
+      return {
+        title: this.byId("date-title-input").value,
+        date: this.byId("date-day-input").value,
+        time: this.byId("date-time-input").value,
+        placeId: placeId,
+        placeName: placeName,
+        checklist: form.checklist,
+        budget: this.byId("date-budget-input").value,
+        notes: this.byId("date-notes-input").value,
+        ideaId: form.ideaId,
+        ideaTitle: form.ideaTitle
+      };
+    }
+
+    planFormSnapshot() {
+      return JSON.stringify(this.planFormFields());
+    }
+
+    renderFormChecklist() {
+      const list = this.formChecklist();
+      const full = list.length >= PLAN_LIMITS.checklistItems;
+      this.byId("date-checklist-list").innerHTML = list.map((item, i) => checklistEditorRowHtml(item, i)).join("");
+      this.byId("date-checklist-count").textContent = list.length + "/" + PLAN_LIMITS.checklistItems;
+      this.byId("date-checklist-input").disabled = full;
+      this.byId("date-checklist-add-btn").disabled = full;
+      this.byId("date-checklist-limit").hidden = !full;
+    }
+
+    formChecklist() {
+      return this.planForm.checklist;
+    }
+
+    syncTimeClear() {
+      this.byId("date-time-clear-btn").hidden = !this.byId("date-time-input").value;
+    }
+
+    /** @param {{edit?: object, prefill?: object}} [opts] */
+    openPlanSheet(opts) {
+      if (!this.app.isAuthenticated) return;
+      const options = opts || {};
+      const edit = options.edit || null;
+      const base = edit || options.prefill || {};
+      const places = this.app.places || [];
+      const known = Boolean(base.placeId) && places.some((p) => p.id === base.placeId);
+      const missingName = edit && edit.placeId && !known ? edit.placeName : "";
+      this.planForm = {
+        editingId: edit ? edit.id : "",
+        ideaId: base.ideaId || "", ideaTitle: base.ideaTitle || "",
+        storedPlaceId: edit ? edit.placeId : "", storedPlaceName: edit ? edit.placeName : "",
+        checklist: edit ? edit.checklist.map((item) => ({ text: item.text, done: item.done })) : []
+      };
+      this.byId("date-modal-title").textContent = edit ? "Sửa buổi hẹn" : "Lên kế hoạch hẹn";
+      this.byId("date-title-input").value = base.title || "";
+      this.byId("date-day-input").value = edit ? edit.date : "";
+      this.byId("date-time-input").value = edit ? edit.time : "";
+      this.byId("date-place-select").innerHTML = placeOptionsHtml(places, known ? base.placeId : "", missingName);
+      this.byId("date-budget-input").value = edit ? edit.budget : "";
+      this.byId("date-notes-input").value = edit ? edit.notes : (base.notes || "");
+      this.byId("date-checklist-input").value = "";
+      const from = this.byId("date-from-idea");
+      from.textContent = base.ideaId && base.ideaTitle ? "Từ ý tưởng: " + base.ideaTitle : "";
+      from.hidden = !from.textContent;
+      this.byId("date-title-error").hidden = true;
+      this.byId("date-day-error").hidden = true;
+      this.renderFormChecklist();
+      this.syncTimeClear();
+      this.planSnapshot = this.planFormSnapshot();
+      this.byId("date-modal").showModal();
+      this.byId("date-title-input").focus();
+    }
+
+    bindPlanSheet() {
+      const modal = this.byId("date-modal");
+      if (!modal) return;
+      modal.beforeClose = () => this.confirmDiscardPlan();
+      this.byId("close-date-modal-btn").addEventListener("click", () => this.doc.defaultView.appShell.requestClose(modal));
+      this.byId("date-form").addEventListener("submit", (event) => {
+        event.preventDefault();
+        this.submitPlanForm();
+      });
+      this.byId("date-time-input").addEventListener("input", () => this.syncTimeClear());
+      this.byId("date-time-clear-btn").addEventListener("click", () => {
+        this.byId("date-time-input").value = "";
+        this.syncTimeClear();
+      });
+      this.byId("date-checklist-add-btn").addEventListener("click", () => this.addFormChecklistItem());
+      this.byId("date-checklist-input").addEventListener("keydown", (event) => {
+        if (event.key !== "Enter") return;
+        event.preventDefault();
+        this.addFormChecklistItem();
+      });
+      const list = this.byId("date-checklist-list");
+      list.addEventListener("change", (event) => {
+        const box = event.target.closest("[data-check-index]");
+        const item = box ? this.planForm.checklist[Number(box.dataset.checkIndex)] : null;
+        if (item) item.done = box.checked;
+      });
+      list.addEventListener("click", (event) => {
+        const remove = event.target.closest("[data-remove-index]");
+        if (!remove) return;
+        this.planForm.checklist.splice(Number(remove.dataset.removeIndex), 1);
+        this.renderFormChecklist();
+        this.byId("date-checklist-input").focus();
+      });
+    }
+
+    addFormChecklistItem() {
+      const input = this.byId("date-checklist-input");
+      const text = input.value.trim().slice(0, PLAN_LIMITS.checklistText);
+      if (!text || this.planForm.checklist.length >= PLAN_LIMITS.checklistItems) return;
+      this.planForm.checklist.push({ text: text, done: false });
+      input.value = "";
+      this.renderFormChecklist();
+      input.focus();
+    }
+
+    async confirmDiscardPlan() {
+      if (this.planFormSnapshot() === this.planSnapshot) return true;
+      return root.confirmSheet({ title: "Bỏ nội dung đang nhập?", confirmLabel: "Bỏ", cancelLabel: "Viết tiếp", danger: true });
+    }
+
+    setPlanSaving(saving) {
+      const button = this.byId("save-date-btn");
+      button.setAttribute("aria-busy", String(saving));
+      button.disabled = saving;
+      button.textContent = saving ? "Đang lưu…" : "Lưu buổi hẹn";
+    }
+
+    submitPlanForm() {
+      const fields = this.planFormFields();
+      const missing = missingPlanFields(fields);
+      this.byId("date-title-error").hidden = !missing.includes("title");
+      this.byId("date-day-error").hidden = !missing.includes("date");
+      if (missing.length) {
+        this.byId(missing[0] === "title" ? "date-title-input" : "date-day-input").focus();
+        return;
+      }
+      const editingId = this.planForm.editingId;
+      let result;
+      this.setPlanSaving(true);
+      try {
+        result = this.savePlanFields(fields, editingId);
+      } finally {
+        this.setPlanSaving(false);
+      }
+      if (!result.record) {
+        this.app.showToast(TOAST_FAIL);
+        return;
+      }
+      this.byId("date-modal").close();
+      this.afterPlanSaved(result.record, !editingId);
+    }
+
+    afterPlanSaved(plan, created) {
+      const offline = this.doc.defaultView.navigator.onLine === false;
+      this.app.showToast(offline ? TOAST_OFFLINE : "Đã lưu buổi hẹn");
+      if (this.app.currentView !== "dates") return;
+      const target = planBucket(plan, this.todayIso()) === "upcoming" ? "upcoming" : "past";
+      if (this.route.datesTab !== target) this.selectTab(target);
+      const panel = this.byId("dates-panel-" + target);
+      const card = panel ? panel.querySelector('.date-card[data-id="' + this.doc.defaultView.CSS.escape(plan.id) + '"]') : null;
+      if (!card) return;
+      card.scrollIntoView({ block: "center" });
+      card.classList.add("is-highlighted");
+      this.doc.defaultView.setTimeout(() => card.classList.remove("is-highlighted"), HIGHLIGHT_MS);
+      if (created && target === "upcoming") this.app.celebrate({ reason: "save", origin: card });
+    }
+
+    // ---------- plan detail sheet ----------
+
+    openPlanDetail(id) {
+      if (!this.plans.some((p) => p.id === id)) return;
+      this.detailPlanId = id;
+      this.renderDetail();
+      const modal = this.byId("date-detail-modal");
+      if (!modal.open) modal.showModal();
+    }
+
+    closeDetail() {
+      const modal = this.doc ? this.byId("date-detail-modal") : null;
+      if (modal && modal.open) modal.close();
+    }
+
+    refreshDetail() {
+      const modal = this.doc ? this.byId("date-detail-modal") : null;
+      if (modal && modal.open) this.renderDetail();
+    }
+
+    renderDetail() {
+      const modal = this.byId("date-detail-modal");
+      const plan = this.plans.find((p) => p.id === this.detailPlanId);
+      if (!plan) {
+        if (modal.open) modal.close();
+        return;
+      }
+      const todayIso = this.todayIso();
+      const link = resolvePlanPlace(plan, this.app.places);
+      const place = link ? { name: link.name, deleted: link.deleted, mapsUrl: link.deleted ? "" : this.app.getDeviceGoogleMapsUrl(link.place) } : null;
+      const body = this.byId("date-detail-body");
+      const active = this.doc.activeElement;
+      const focusIndex = active && body.contains(active) ? active.dataset.checkIndex : undefined;
+      this.byId("date-detail-status").innerHTML = planStatusHtml(plan, todayIso);
+      this.byId("date-detail-title").textContent = plan.title;
+      this.byId("date-detail-when").textContent = root.formatWeekdayLong(plan.date) + ", " + root.formatDateVi(plan.date) + (plan.time ? " · " + plan.time : "");
+      body.innerHTML = planDetailBodyHtml(plan, { place: place });
+      this.byId("date-detail-actions").innerHTML = planDetailActionsHtml(plan, { todayIso: todayIso, memoryId: this.linkedMemoryId(plan) });
+      const again = focusIndex === undefined ? null : body.querySelector('[data-check-index="' + focusIndex + '"]');
+      if (again) again.focus({ preventScroll: true });
+    }
+
+    bindDetailSheet() {
+      const modal = this.byId("date-detail-modal");
+      if (!modal) return;
+      this.byId("close-date-detail-btn").addEventListener("click", () => modal.close());
+      modal.addEventListener("click", (event) => {
+        const el = event.target.closest("[data-action]");
+        if (el) this.runPlanAction(el.dataset.action, this.detailPlanId, el, "detail");
+      });
+      modal.addEventListener("change", (event) => {
+        const box = event.target.closest("[data-check-index]");
+        if (box) this.toggleChecklist(this.detailPlanId, Number(box.dataset.checkIndex));
+      });
+    }
+
+    openPlanMenu(plan, anchor, where) {
+      const id = plan.id;
+      const known = {
+        edit: { label: "Sửa", icon: "edit", onSelect: () => this.editPlan(plan) },
+        cancel: { label: "Hủy buổi hẹn", icon: "x-circle", onSelect: () => this.confirmCancelPlan(id) },
+        reopen: { label: "Mở lại", icon: "calendar", onSelect: () => this.reopenWithToast(id) },
+        delete: { label: "Xóa", icon: "trash", danger: true, onSelect: () => this.deletePlan(id) }
+      };
+      const items = planMenuActions(plan, this.todayIso(), where).map((name) => known[name]);
+      root.actionMenu.open({ anchor: anchor, items: items });
+    }
+
+    editPlan(plan) {
+      this.closeDetail();
+      this.openPlanSheet({ edit: plan });
+    }
+
+    async confirmCancelPlan(id) {
+      const confirmed = await root.confirmSheet({
+        title: "Hủy buổi hẹn này?", confirmLabel: "Hủy buổi hẹn", cancelLabel: "Giữ lại", danger: true, icon: "x-circle"
+      });
+      if (!confirmed || !this.cancelPlan(id)) return;
+      this.app.showToast("Đã hủy buổi hẹn", null, { label: "Hoàn tác", onClick: () => this.reopenPlan(id) });
+    }
+
+    reopenWithToast(id) {
+      const result = this.reopenPlan(id);
+      if (!result.ok) return;
+      this.app.showToast("Đã mở lại buổi hẹn" + (result.pastDay ? " · Đã qua ngày hẹn, nhớ đánh dấu lại nhé" : ""));
+    }
+
+    async deletePlan(id) {
+      this.closeDetail();
+      const confirmed = await root.confirmSheet({
+        title: "Xóa buổi hẹn này?", body: "Buổi hẹn sẽ bị xóa trên cả hai điện thoại.",
+        confirmLabel: "Xóa", cancelLabel: "Giữ lại", danger: true, icon: "trash"
+      });
+      if (!confirmed) return;
+      const kept = this.deletePlanWithUndo(id);
+      if (kept) this.app.showToast("Đã xóa", null, { label: "Hoàn tác", onClick: () => this.undoPlanDelete(id, kept) });
+    }
+
+    openPlanPlace(plan) {
+      const link = resolvePlanPlace(plan, this.app.places);
+      if (!link || link.deleted) return;
+      const filter = link.place.visited ? "visited" : "unvisited";
+      this.closeDetail();
+      this.app.switchView("places", true, { placesFilter: filter });
+      this.app.highlightPlaceInList(link.place.id, filter);
+    }
+
+    // ---------- done flow and Moment link ----------
+
+    bindDoneSheet() {
+      const modal = this.byId("date-done-modal");
+      if (!modal) return;
+      this.byId("date-done-ok").addEventListener("click", () => this.finishDone(false));
+      this.byId("date-done-memory").addEventListener("click", () => this.finishDone(true));
+      this.byId("cancel-date-done-btn").addEventListener("click", () => modal.close());
+    }
+
+    openDoneSheet(id) {
+      const plan = this.plans.find((p) => p.id === id);
+      if (!plan) return;
+      this.closeDetail();
+      this.doneId = id;
+      this.byId("date-done-name").textContent = plan.title;
+      this.byId("date-done-modal").showModal();
+    }
+
+    /** A rect snapshot of the card, so the burst still has an origin after the card leaves the list. */
+    cardOrigin(id) {
+      const card = this.doc.querySelector('#view-dates .date-card[data-id="' + this.doc.defaultView.CSS.escape(id) + '"]');
+      if (!card || card.offsetParent === null) return null;
+      const rect = card.getBoundingClientRect();
+      return { getBoundingClientRect: () => rect };
+    }
+
+    finishDone(withMemory) {
+      const id = this.doneId;
+      this.byId("date-done-modal").close();
+      if (!id) return;
+      const origin = this.cardOrigin(id);
+      if (!this.completePlan(id)) return;
+      if (withMemory) {
+        this.app.showToast("Đã đánh dấu xong");
+        this.saveMemoryFor(id);
+        return;
+      }
+      this.app.showToast("Đã đánh dấu xong", null, { label: "Hoàn tác", onClick: () => this.reopenPlan(id) });
+      if (origin) this.app.celebrate({ reason: "save", origin: origin });
+    }
+
+    saveMemoryFor(id) {
+      const prefill = this.momentPrefill(id);
+      if (!prefill) return;
+      this.closeDetail();
+      this.app.openMemoryDialog({ prefill: prefill, onSaved: (memory) => this.linkMemory(id, memory.id) });
+    }
+
+    viewMemory(id) {
+      const plan = this.plans.find((p) => p.id === id);
+      const memory = plan ? resolvePlanMemory(plan, this.app.memories) : null;
+      if (!memory) {
+        this.refresh();
+        this.refreshDetail();
+        return;
+      }
+      this.closeDetail();
+      this.app.openMemoryDetail(memory);
+    }
+
+    // ---------- home card ----------
+
+    bindHomeCard() {
+      const holder = this.byId("date-home-card");
+      if (!holder) return;
+      holder.addEventListener("click", (event) => {
+        const row = event.target.closest("[data-id]");
+        if (!row) return;
+        this.route.datesTab = "upcoming";
+        this.app.switchView("dates");
+        this.openPlanDetail(row.dataset.id);
+      });
+      this.doc.defaultView.setInterval(() => this.renderHomeCard(), HOME_CARD_REFRESH_MS);
+      this.renderHomeCard();
+    }
+
     lock() {
       if (!this.doc) return;
       ["dates-panel-upcoming", "dates-panel-past", "ideas-list", "idea-category-chips", "idea-budget-chips"].forEach((id) => {
@@ -530,10 +1124,13 @@
       });
       ["count-dates-upcoming", "count-dates-past"].forEach((id) => { this.byId(id).textContent = "0"; });
       this.byId("idea-count").textContent = "";
-      ["idea-modal", "idea-pick-modal"].forEach((id) => {
+      ["idea-modal", "idea-pick-modal", "date-modal", "date-detail-modal", "date-done-modal"].forEach((id) => {
         const dialog = this.byId(id);
         if (dialog && dialog.open) dialog.close();
       });
+      this.detailPlanId = "";
+      this.doneId = "";
+      this.renderHomeCard();
     }
   }
 
