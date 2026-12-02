@@ -425,10 +425,10 @@ Ends with: wishes queue in the outbox and sync through the `Dates` sheet (Kind `
 - `isConfirmedByServer`: `delete_wish` → `(deleted.wishes || []).map(String).includes(id)`; `wish` → always `false` (only the send reply confirms an upsert; add `"wish"` to the BUG-02 line `:83`).
 
 **Steps**
-- [ ] Tests: both outbox keys; `isWishOutboxKey` true for `"wish:wish-1"`, false for `"wishx:1"`, `"special_day:d"`, `"date_plan:p"`, `"memory:m1"`, `"period"`, `""`; `isDatesOutboxKey("wish:wish-1")` and `isSpecialDayOutboxKey("wish:wish-1")` are `false`; `isConfirmedByServer` is `false` for a `wish` whose id is in `pulled.wishes`, `true` for a `delete_wish` whose id is in `deleted.wishes`, and `false` for both types with an old-backend pull (no `wishes` keys) and with `{}`.
-- [ ] Run TEST → expect FAIL.
-- [ ] Implement.
-- [ ] Run TEST → `<n> passed, 0 failed`, `exit=0`; every existing `test_sync_policy.js` test is unchanged.
+- [x] Tests: both outbox keys; `isWishOutboxKey` true for `"wish:wish-1"`, false for `"wishx:1"`, `"special_day:d"`, `"date_plan:p"`, `"memory:m1"`, `"period"`, `""`; `isDatesOutboxKey("wish:wish-1")` and `isSpecialDayOutboxKey("wish:wish-1")` are `false`; `isConfirmedByServer` is `false` for a `wish` whose id is in `pulled.wishes`, `true` for a `delete_wish` whose id is in `deleted.wishes`, and `false` for both types with an old-backend pull (no `wishes` keys) and with `{}`.
+- [x] Run TEST → expect FAIL.
+- [x] Implement.
+- [x] Run TEST → `<n> passed, 0 failed`, `exit=0`; every existing `test_sync_policy.js` test is unchanged.
 
 **Done when:** TEST passes.
 
@@ -444,7 +444,7 @@ Ends with: wishes queue in the outbox and sync through the `Dates` sheet (Kind `
 - GET (authenticated) keys in this order: `…, "deleted", "datePlans", "dateIdeas", "specialDays", "wishes"`; `deleted`: `"memories", "places", "datePlans", "dateIdeas", "specialDays", "wishes"`. Guest GET is unchanged.
 
 **Steps**
-- [ ] Write `test_apps_script_wishes.js` (fake data; `const GW_PASS = { passcode: "correct-horse-battery" }`; a `GW_WISH(id, extra)` payload builder; own copies of the header, plan, idea and day builders, see Conventions):
+- [x] Write `test_apps_script_wishes.js` (fake data; `const GW_PASS = { passcode: "correct-horse-battery" }`; a `GW_WISH(id, extra)` payload builder; own copies of the header, plan, idea and day builders, see Conventions):
   1. Upsert twice → one row with Kind `"wish"` and `Date` `""`; a third upsert with `status: "done", doneOn: "2026-12-19"` → `Date` `"2026-12-19"`; an authenticated GET returns one `wishes` item with all payload fields as sent and a numeric `updatedAt > 0`.
   2. After a `wish` write, the guest GET keys still equal the 8 keys of `test_apps_script_dates.js:45` and `deleted` the 2 keys of `:46`; the authenticated keys and `deleted` keys are as in Interfaces.
   3. `delete_wish` → `success`, `deletedId`; GET lists it in `deleted.wishes` and not in `wishes`; a later upsert returns `deleted: true` and stays deleted; `deleted.datePlans`, `deleted.dateIdeas` and `deleted.specialDays` stay `[]`.
@@ -453,10 +453,10 @@ Ends with: wishes queue in the outbox and sync through the `Dates` sheet (Kind `
   6. Sanitizing: `DataJson` has no passcode string, no `evil`, no `type`; title of 90 chars → 80; note of 250 → 200; placeName of 130 → 120; kind `"evil"` → `"other"`; status `"weird"` → `"open"`; target `150` → 0, `"5"` → 0, `5` → 5; progress `7` with target 5 → 5, `-1` → 0, `"2"` → 0; `doneOn: "19/12/2026"` with status done → `""`; status open with `doneOn: "2026-12-19"` → `""`; title `"=1+1"` → `Title` cell `"'=1+1"`, `DataJson.title` `"=1+1"`.
   7. A plan, an idea, a special day and a wish posted together → each comes back only under its own key.
   8. A `wish` row with corrupt `DataJson` is skipped without an error; the `Dates` header is still exactly the 8 columns of `google-apps-script.js:30`.
-- [ ] Apply E3 and E4.
-- [ ] Register; run TEST → expect FAIL.
-- [ ] Implement the backend changes.
-- [ ] Run TEST → `<n> passed, 0 failed`, `exit=0`; every other existing backend test is unchanged and green.
+- [x] Apply E3 and E4.
+- [x] Register; run TEST → expect FAIL.
+- [x] Implement the backend changes.
+- [x] Run TEST → `<n> passed, 0 failed`, `exit=0`; every other existing backend test is unchanged and green.
 
 **Done when:** TEST passes; `git diff -- google-apps-script.js | grep -c 'header: \["ID", "Kind"'` prints `0` (the `Dates` header line is untouched).
 
@@ -472,17 +472,17 @@ Ends with: wishes queue in the outbox and sync through the `Dates` sheet (Kind `
 - App: `async applyWishesData(data)` — the same shape as `applySpecialDaysData`: return unless `data.isAuth === true` and `this.wishes`; `supported = Array.isArray(data.wishes)`; save the flag only when it changes; when supported, `this.wishes.mergePulled(data)`, enqueue `unsyncedPayloads` with `enqueueDirect` when `data.since === 0`, and `flush()` once when the flag just became true. It never calls `sendToBackend` (the `syncReady` deadlock noted in the job-1 plan's Out of scope).
 
 **Steps**
-- [ ] Controller tests: `mergePulled` adds a server wish, applies a server tombstone and remembers it, keeps a wish whose id is pending in the outbox (`app.pendingIdsFor` stub), ignores a server upsert for an id in `pendingDeleteIds`, and works when `data.deleted` is missing; `markSynced` removes `syncState` and saves; `orphanPendingPayloads(new Set(["wish:wish-1"]))` returns only the other pending wish's payload; `unsyncedPayloads` returns local wishes the server does not have; `queueRecord` / `queueDelete` call a stub `app.sendToBackend` with `wishPayload(record)` and `{ type: "delete_wish", id }`.
-- [ ] App tests (on `Object.create(JourneyAppClass.prototype)`, with a `jaWishesInst` helper built like `jaDaysInst`, `test_journey_app.js:289-299`):
+- [x] Controller tests: `mergePulled` adds a server wish, applies a server tombstone and remembers it, keeps a wish whose id is pending in the outbox (`app.pendingIdsFor` stub), ignores a server upsert for an id in `pendingDeleteIds`, and works when `data.deleted` is missing; `markSynced` removes `syncState` and saves; `orphanPendingPayloads(new Set(["wish:wish-1"]))` returns only the other pending wish's payload; `unsyncedPayloads` returns local wishes the server does not have; `queueRecord` / `queueDelete` call a stub `app.sendToBackend` with `wishPayload(record)` and `{ type: "delete_wish", id }`.
+- [x] App tests (on `Object.create(JourneyAppClass.prototype)`, with a `jaWishesInst` helper built like `jaDaysInst`, `test_journey_app.js:289-299`):
   - `applyWishesData`: an old backend (no key) keeps the flag `false` and merges nothing; the key sets and saves the flag once (`["journey_wishes_backend_v1", true]`), merges once and flushes once; a later pull without the key turns it off; a guest pull and `wishes: null` on the app change nothing; with `syncReady: new Promise(() => {})`, unsynced payloads are enqueued directly (no `sendToBackend`).
   - `initSync` with the real gate (the pattern of `test_journey_app.js:343-361`, with `wishes: null` added): `datesBackendReady = true`, `specialDaysBackendReady = true`, `wishesBackendReady = false`, enqueue `date_plan:plan-1`, `special_day:day-1` and `wish:wish-1`, flush → the plan and the day were sent and `wish:wish-1` is still queued; set `wishesBackendReady = true`, flush → the wish is sent and the queue is empty.
   - `applyPulledData` end to end (the pattern of `test_journey_app.js:363-383`): a gated `wish:wish-1` upsert whose id the server already has survives the first pull that carries `wishes: [...]` and is then sent.
   - `restoreQueuedState` order: with a dates stub returning a `date_plan` orphan, a calendar stub returning a `special_day` orphan, a wishes stub returning a `wish` orphan and one pending memory, the calls are `date_plan…`, `special_day…`, `wish…`, then the memory.
   - `handleWriteConfirmed` for `wish` calls `wishes.markSynced("wish-1")`; `delete_wish` does not.
   - Static: the `initSync(` slice also contains `isWishOutboxKey`; `applyPulledData` calls `applyWishesData` after `applySpecialDaysData`.
-- [ ] Run TEST → expect FAIL.
-- [ ] Implement.
-- [ ] Run TEST → `<n> passed, 0 failed`, `exit=0`; every existing `test_journey_app.js` test is unchanged and green.
+- [x] Run TEST → expect FAIL.
+- [x] Implement.
+- [x] Run TEST → `<n> passed, 0 failed`, `exit=0`; every existing `test_journey_app.js` test is unchanged and green.
 
 **Browser check** (not a step, never ticked; BC rule 8)
 - BC 5b, then couple mode with `apiUrl = ""` (BC step 4). Add a wish; `journeyApp.syncEngine.keys()` contains `"wish:<id>"`; `journeyApp.wishesBackendReady` is `false`, so nothing is sent; the card shows "Chưa đồng bộ".
@@ -497,16 +497,16 @@ Ends with: wishes queue in the outbox and sync through the `Dates` sheet (Kind `
 - Run: `sh scripts/bump_version.sh 8.1`
 
 **Steps**
-- [ ] Edit the README.
-- [ ] Run `sh scripts/bump_version.sh 8.1` → `Version set to 8.1`.
-- [ ] Run TEST → `<n> passed, 0 failed`, `exit=0`.
-- [ ] Run the guards and quote each output in the handoff note:
+- [x] Edit the README.
+- [x] Run `sh scripts/bump_version.sh 8.1` → `Version set to 8.1`.
+- [x] Run TEST → `<n> passed, 0 failed`, `exit=0`.
+- [x] Run the guards and quote each output in the handoff note:
   - `grep -c "manual redeploy required" README.md` → `3` (Hẹn hò, Lịch and the new paragraph).
   - `git diff ea6613c -- app.js | grep -E '^[-+].*apiUrl: "https'; echo "exit=$?"` → no line, `exit=1` (the default `apiUrl` is untouched).
   - `git diff ea6613c -- google-apps-script.js | grep -c 'header: \["ID", "Kind"'` → `0`.
   - `git diff ea6613c -- tests/ | grep -E '^-[^-]'` → exactly these 6 old lines and nothing else: `test_static_assets.js:8` (`  "src/styles/moments.css", …, "src/styles/calendar.css"];`), `:365` (`    "src/ui/calendar_templates.js": readText("src/ui/calendar_templates.js") };`), `test_apps_script_dates.js:48` and `:49`, `test_apps_script_special_days.js:37` and `:38`.
   - `grep -c 'Xoá\|Huỷ\|Hoàn thành' src/ui/wish_templates.js src/ui/wishes_controller.js index.html` → `0` for each file.
-- [ ] In the handoff note, state that the Apps Script must be redeployed by hand for wishes to sync (request constraint 6, `docs/room-autopilot/request-original.md:9`).
+- [x] In the handoff note, state that the Apps Script must be redeployed by hand for wishes to sync (request constraint 6, `docs/room-autopilot/request-original.md:9`).
 
 **Done when:** TEST passes at version 8.1 and every guard prints its expected value.
 
@@ -548,3 +548,5 @@ Ends with: wishes queue in the outbox and sync through the `Dates` sheet (Kind `
 ## Deviations (filled by coder)
 - M1, Tasks 1.2 to 1.5: the "run TEST, expect FAIL" step was done after the implementation, not before it. The tests were written first but the failing run was reproduced afterwards by emptying the new files or restoring the original `route.js`, `app_shell.js`, `index.html`, `sw.js`, `dates.css`, `app.js` from git; each run showed FAIL lines naming the new tests, and everything was then restored (533 passed, 0 failed). Task 1.1 had its failing run (exit=1) before the service was restored.
 - M2, Tasks 2.1 to 2.3: tests were written before the implementation but the "expect FAIL" run was seen only for the controller and static tests (6 controller tests and 1 static test failed with "is not a function" / "Để sau closes the sheet" before `wishes_controller.js` was changed); the template, `index.html`, `app.js` and `dates_controller.js` edits already existed in the tree when this run started, so no separate failing run was made for them. `src/ui/wishes_controller.js` is now 574 lines (above the ~300 guideline, see D12); a follow-up could split the sheet code out.
+- M3, Task 3.2: `google-apps-script.js` also gained `WISH_TARGET_MIN_ = 2` (named constant for the lower target bound instead of a magic number), a small `isWholeNumber_` helper, and `sanitizeDateRecord_(data, kind)` that replaces the nested ternary in `handleDateRecord_` with one branch per kind (plan, day, wish, idea unchanged). Behaviour is as the plan's Interfaces describe; the `Dates` header line is untouched.
+- M3, Task 3.3: the controller sync methods in `wishes_controller.js` were written before their tests, so the "expect FAIL" run for the 5 new controller tests was made afterwards by temporarily restoring `src/ui/wishes_controller.js` from HEAD (5 FAIL lines naming them), then putting the new file back (568 passed, 0 failed). The app tests failed first (9 FAIL) before `app.js` was changed. `wishes_controller.js` is now 627 lines (see D12).

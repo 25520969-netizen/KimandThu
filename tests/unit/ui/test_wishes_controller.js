@@ -270,3 +270,70 @@ test("WishesController: a Place prefill fills the whole form defaults", () => {
   assertEqual(ctrl.formDefaults({ prefill: wishPrefillFromPlace({ id: "place-1", name: "Hồ Con Rùa" }) }),
     { title: "Cùng đến Hồ Con Rùa", kind: "go", target: "", placeId: "place-1", placeName: "Hồ Con Rùa", note: "", missingName: "" });
 });
+
+// ---------- job 3 M3: sync ----------
+
+test("WishesController: mergePulled adds, tombstones, keeps pending and pending-delete wishes, and tolerates no deleted key", () => {
+  const pending = wcWish({ id: "w-pend", title: "Đang chờ", createdAt: 1001, updatedAt: 1001, syncState: "pending" });
+  const gone = wcWish({ id: "w-gone", title: "Sẽ xóa", createdAt: 1002, updatedAt: 1002 });
+  const ctrl = wcController({ wishes: [pending, gone], app: wcApp({ pendingIdsFor: (p) => (p === "wish" ? ["w-pend"] : []) }) });
+  ctrl.pendingDeleteIds.add("w-undo");
+  ctrl.mergePulled({
+    wishes: [wcWish({ id: "w-new", title: "Từ máy kia", createdAt: 2000, updatedAt: 2000 }),
+      wcWish({ id: "w-pend", title: "Bản cũ trên máy chủ", updatedAt: 900 }),
+      wcWish({ id: "w-undo", title: "Đang chờ xóa", updatedAt: 900 })],
+    deleted: { wishes: ["w-gone"] }
+  });
+  const ids = ctrl.wishes.map((w) => w.id);
+  assertEqual(ids.includes("w-new"), true, "server wish added");
+  assertEqual(ids.includes("w-gone"), false, "server tombstone applied");
+  assertEqual(ids.includes("w-undo"), false, "pending delete wins");
+  assertEqual(ctrl.wishes.find((w) => w.id === "w-pend").title, "Đang chờ", "pending local wins");
+  assertEqual(ctrl.deletedIds, ["w-gone"], "tombstone remembered");
+  assertEqual(ctrl.store.loadDeletedIds("wish"), ["w-gone"]);
+  assertEqual(ctrl.store.loadWishes().items.map((w) => w.id), ids, "saved");
+  ctrl.mergePulled({ wishes: [wcWish({ id: "w-other", createdAt: 3000, updatedAt: 3000 })] });
+  assertEqual(ctrl.wishes.some((w) => w.id === "w-other"), true, "works without data.deleted");
+});
+
+test("WishesController: markSynced removes syncState and saves", () => {
+  const ctrl = wcController({ wishes: [wcWish({ syncState: "pending" })] });
+  ctrl.markSynced("w1");
+  assertEqual("syncState" in ctrl.wishes[0], false);
+  assertEqual("syncState" in ctrl.store.loadWishes().items[0], false);
+});
+
+test("WishesController: orphanPendingPayloads skips queued and synced wishes", () => {
+  const ctrl = wcController({ wishes: [
+    wcWish({ id: "wish-1", syncState: "pending" }),
+    wcWish({ id: "wish-2", createdAt: 1001, updatedAt: 1001, syncState: "pending" }),
+    wcWish({ id: "wish-3", createdAt: 1002, updatedAt: 1002 })
+  ] });
+  const out = ctrl.orphanPendingPayloads(new Set(["wish:wish-1"]));
+  assertEqual(out, [wishPayload(ctrl.wishes.find((w) => w.id === "wish-2"))]);
+});
+
+test("WishesController: unsyncedPayloads lists local wishes the server does not have", () => {
+  const ctrl = wcController({ wishes: [
+    wcWish({ id: "wish-1" }),
+    wcWish({ id: "wish-2", createdAt: 1001, updatedAt: 1001 }),
+    wcWish({ id: "wish-3", createdAt: 1002, updatedAt: 1002 })
+  ] });
+  const out = ctrl.unsyncedPayloads({ wishes: [{ id: "wish-1" }], deleted: { wishes: ["wish-3"] } });
+  assertEqual(out.map((p) => p.id), ["wish-2"]);
+  assertEqual(out[0], wishPayload(ctrl.wishes.find((w) => w.id === "wish-2")));
+});
+
+test("WishesController: queueRecord and queueDelete send the wish payloads through the app", () => {
+  const sent = [];
+  const app = wcApp({ sendToBackend: (p) => { sent.push(p); return Promise.resolve(); } });
+  const ctrl = new WishesController({ app: app, store: createDatesStore(null), now: () => new Date(2026, 11, 19, 10, 0), random: () => 0, doc: null });
+  ctrl.init();
+  const record = wcWish({ syncState: "pending" });
+  ctrl.queueRecord(record);
+  ctrl.queueDelete("w1");
+  assertEqual(sent, [wishPayload(record), { type: "delete_wish", id: "w1" }]);
+  const bare = new WishesController({ app: wcApp(), store: createDatesStore(null), doc: null });
+  assertTrue(bare.queueRecord(record) instanceof Promise, "resolves without sendToBackend");
+  assertTrue(bare.queueDelete("w1") instanceof Promise, "resolves without sendToBackend");
+});

@@ -9,6 +9,7 @@ A single-page PWA for a couple: love counter, Moments timeline, Places wishlist 
 - **Period care** with a recorded history, predictions from the mean of recent cycles shown as a date window, a once-a-day alert, and data synced between both phones (couple-only).
 - **Hẹn hò** (couple-only): ý tưởng hẹn hò, bốc ngẫu nhiên, lên kế hoạch, Sắp tới/Đã qua, xong → lưu khoảnh khắc, thẻ buổi hẹn sắp tới. Plans, own ideas and the favourite/hidden state of built-in ideas sync between both phones once the new backend is deployed (see below).
 - **Lịch & ngày đặc biệt** (couple-only, Hẹn hò › Lịch): month calendar of plans, moments and love milestones; special days (birthdays, anniversaries) with yearly repeat, countdown and reminder cards on the Moments page. Special days sync between both phones once the new backend is deployed (see below).
+- **Ước mơ chung** (couple-only, Hẹn hò › Ước mơ chung): a shared bucket list (Muốn thử, Muốn đi, Muốn có, Khác) with per-wish counters and overall progress; a wish can link a Place, become a planned date and be finished into a Moment. Wishes sync between both phones once the new backend is deployed (see below).
 - Bottom tab bar, bottom-sheet forms, pinch-zoom, reduced-motion support, offline viewing through a service worker.
 
 ## Architecture
@@ -19,12 +20,14 @@ src/utils/       safe_url, local_date, vi_format   pure helpers
 src/services/    period_cycle, sync_*, geo_policy, spaced_queue   pure logic (unit tested)
 src/services/    date_ideas_seed, date_ideas, date_plans   Hẹn hò: built-in ideas, idea and plan logic, sync payloads
 src/services/    calendar_month, special_days   Lịch: month grid and day math, special days (repeat, countdown, reminders, payload)
+src/services/    wishes   Ước mơ chung: wish logic, counters, links, sync payload
 src/adapters/    outbox_store              IndexedDB outbox (memory fallback)
-src/adapters/    dates_store               Hẹn hò plans/ideas and special days in localStorage (backup of unreadable data)
+src/adapters/    dates_store               Hẹn hò plans/ideas, special days and wishes in localStorage (backup of unreadable data)
 src/ui/          app_shell, register_service_worker   tab bar, sticky counter, service worker registration
 src/ui/          date_templates, dates_controller   Hẹn hò screens, sheets, home card, sync seam
 src/ui/          calendar_templates, calendar_controller   Lịch screen, special-day sheet and list, reminder cards, sync seam
-src/styles/      app_shell.css, dates.css, calendar.css  mobile shell, feed/grid, bottom sheets, Hẹn hò, Lịch, accessibility overrides
+src/ui/          wish_templates, wishes_controller   Ước mơ chung screen, sheets, sync seam
+src/styles/      app_shell.css, dates.css, calendar.css, wishes.css  mobile shell, feed/grid, bottom sheets, Hẹn hò, Lịch, Ước mơ chung, accessibility overrides
 sw.js                                      service worker (precache + stale-while-revalidate)
 google-apps-script.js                      backend (deployed separately, see below)
 tests/           unit tests                scripts/test.sh
@@ -40,7 +43,7 @@ tests/           unit tests                scripts/test.sh
 4. **Deploy → New deployment → Web app**: *Execute as* **Me**, *Who has access* **Anyone**. Copy the `/exec` URL.
    - After changing the script, use **Deploy → Manage deployments → Edit → New version**, or create a new deployment if the old URL must stop working.
 5. In the app, **Cài đặt → Link Google Apps Script Backend**: paste the `/exec` URL. Both phones must enter the passcode once.
-6. Sheets are created automatically (`Memories`, `Places`, `Period`, and `Dates` on the first Hẹn hò write; `Dates` also holds special days as rows with Kind `day`). The old `Tasks` sheet is only kept for legacy clients.
+6. Sheets are created automatically (`Memories`, `Places`, `Period`, and `Dates` on the first Hẹn hò write; `Dates` also holds special days as rows with Kind `day` and wishes as rows with Kind `wish`). The old `Tasks` sheet is only kept for legacy clients.
 
 **Updating to the Hẹn hò version (manual redeploy required).** After updating to this version, the owner must paste the new `google-apps-script.js` and redeploy manually (**Deploy → Manage deployments → Edit → New version**, keeping the same URL). Until then, plans and ideas stay on each phone with "Chưa đồng bộ", while Moments, Places and Bé keep syncing. Before redeploying, check that the spreadsheet has no unrelated sheet named `Dates`.
 
@@ -49,6 +52,10 @@ To roll back, redeploy the previous Apps Script version (**Deploy → Manage dep
 **Updating to the Lịch version (manual redeploy required).** Special days need the newest `google-apps-script.js`. The owner must paste it and redeploy manually (**Deploy → Manage deployments → Edit → New version**, keeping the same URL). Until then, special days stay on each phone with "Chưa đồng bộ", while plans, ideas, Moments, Places and Bé keep syncing. No new sheet or column is added: special days are rows with Kind `day` in the existing `Dates` sheet.
 
 To roll back, redeploy the previous Apps Script version. The old script ignores the Kind `day` rows, and special days stay on each phone, marked "Chưa đồng bộ", until the new version is deployed again.
+
+**Updating to the Ước mơ version (manual redeploy required).** Wishes (Ước mơ chung) need the newest `google-apps-script.js`. The owner must paste it and redeploy manually (**Deploy → Manage deployments → Edit → New version**, keeping the same URL). Until then, wishes stay on each phone with "Chưa đồng bộ", while plans, ideas, special days, Moments, Places and Bé keep syncing. No new sheet or column is added: wishes are rows with Kind `wish` in the existing `Dates` sheet.
+
+To roll back, redeploy the previous Apps Script version. The old script ignores the Kind `wish` rows, and wishes stay on each phone, marked "Chưa đồng bộ", until the new version is deployed again.
 
 To rotate the passcode: change `APP_PASSCODE`. Phones notice on the next sync, return to guest mode and ask for the new one.
 
@@ -68,6 +75,7 @@ The Apps Script is tested against in-memory fakes of Sheets/Drive/Lock (`tests/u
 - Guests can read the Moments timeline and Places; period data needs the passcode.
 - Hẹn hò plans and ideas need the passcode too, like period data: the backend returns them only to an authenticated request and refuses unauthenticated writes.
 - Special days (Lịch) need the passcode too, like plans: only an authenticated request gets them, and unauthenticated writes are refused.
+- Wishes (Ước mơ chung) need the passcode too, like plans: only an authenticated request gets them, and unauthenticated writes are refused.
 - All URLs rendered into HTML pass an `https`-only allow-list and are escaped; a Content-Security-Policy restricts scripts to this origin (no inline scripts or handlers; keep it that way — `tests/unit/ui` checks it).
 
 ## Known limitations

@@ -124,3 +124,29 @@ test("isConfirmedByServer: a pull never confirms a special day upsert; deletes b
     assertEqual(isConfirmedByServer(SP_e({ type: type, id: "x" }), {}), false, type + " empty");
   });
 });
+
+test("outboxKey: wish types share one key (job 3 M3)", () => {
+  assertEqual(outboxKey({ type: "wish", id: "wish-1" }), "wish:wish-1");
+  assertEqual(outboxKey({ type: "delete_wish", id: "wish-1" }), "wish:wish-1");
+});
+
+test("isWishOutboxKey: only wish keys; isDatesOutboxKey and isSpecialDayOutboxKey ignore them (job 3 M3)", () => {
+  assertTrue(isWishOutboxKey("wish:wish-1"));
+  ["wishx:1", "special_day:d", "date_plan:p", "memory:m1", "period", ""].forEach((k) => assertEqual(isWishOutboxKey(k), false, k));
+  assertEqual(isDatesOutboxKey("wish:wish-1"), false);
+  assertEqual(isSpecialDayOutboxKey("wish:wish-1"), false);
+});
+
+test("isConfirmedByServer: a pull never confirms a wish upsert; deletes by tombstone (job 3 M3)", () => {
+  const WP_e = (payload) => ({ payload: payload });
+  const WP_pulled = { wishes: [{ id: "wish-1", updatedAt: 99999999999999 }], deleted: { wishes: ["wish-2"] } };
+  assertEqual(isConfirmedByServer(WP_e({ type: "wish", id: "wish-1" }), WP_pulled), false, "wish");
+  assertEqual(isConfirmedByServer(WP_e({ type: "delete_wish", id: "wish-2" }), WP_pulled), true, "delete_wish");
+  assertEqual(isConfirmedByServer(WP_e({ type: "delete_wish", id: "wish-1" }), WP_pulled), false, "delete not tombstoned");
+  const WP_old = { memories: [], places: [], datePlans: [], dateIdeas: [], specialDays: [],
+    deleted: { memories: [], places: [], datePlans: [], dateIdeas: [], specialDays: [] } };
+  ["wish", "delete_wish"].forEach((type) => {
+    assertEqual(isConfirmedByServer(WP_e({ type: type, id: "x" }), WP_old), false, type + " old backend");
+    assertEqual(isConfirmedByServer(WP_e({ type: type, id: "x" }), {}), false, type + " empty");
+  });
+});

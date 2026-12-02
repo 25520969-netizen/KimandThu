@@ -65,6 +65,8 @@ const PERIOD_ALERT_SEEN_KEY = "journey_period_alert_seen_v1";
 const DATES_BACKEND_KEY = "journey_dates_backend_v1";
 // Ngày đặc biệt: true khi backend đã trả specialDays (đã triển khai bản Lịch) → mới gửi ngày đặc biệt
 const SPECIAL_DAYS_BACKEND_KEY = "journey_special_days_backend_v1";
+// Ước mơ chung: true khi backend đã trả wishes (đã triển khai bản Ước mơ) → mới gửi ước mơ
+const WISHES_BACKEND_KEY = "journey_wishes_backend_v1";
 // Dữ liệu của chat và ghi chú hẹn giờ (đã gỡ): xóa khỏi máy khi khởi động
 const RETIRED_STORAGE_KEYS = ["journey_chat_messages_v1", "journey_notes_v1", "journey_chat_sender_v1", "journey_chat_sender_chosen_v1"];
 const DEFAULT_MEMORY_IDS = ["mem-1", "mem-2", "mem-3"];
@@ -176,6 +178,7 @@ class JourneyApp {
     this.syncEngine = null;
     this.datesBackendReady = this.loadData(DATES_BACKEND_KEY, false) === true;
     this.specialDaysBackendReady = this.loadData(SPECIAL_DAYS_BACKEND_KEY, false) === true;
+    this.wishesBackendReady = this.loadData(WISHES_BACKEND_KEY, false) === true;
     this.isSyncing = false;
     this.pollTimer = null;
     this.lastActivityAt = Date.now();
@@ -3172,6 +3175,7 @@ class JourneyApp {
         onChange: () => {},
         canSend: (entry) => (!isDatesOutboxKey(entry.key) || this.datesBackendReady === true)
           && (!isSpecialDayOutboxKey(entry.key) || this.specialDaysBackendReady === true)
+          && (!isWishOutboxKey(entry.key) || this.wishesBackendReady === true)
       });
       await this.syncEngine.load();
       await this.purgeRetiredOutbox();
@@ -3203,6 +3207,7 @@ class JourneyApp {
     const orphanPlaces = this.places.filter((p) => p.syncState === "pending" && !queued.has(`place:${p.id}`));
     if (this.dates) for (const p of this.dates.orphanPendingPayloads(new Set(this.syncEngine.keys()))) await this.enqueueDirect(p);
     if (this.calendar) for (const p of this.calendar.orphanPendingPayloads(new Set(this.syncEngine.keys()))) await this.enqueueDirect(p);
+    if (this.wishes) for (const p of this.wishes.orphanPendingPayloads(new Set(this.syncEngine.keys()))) await this.enqueueDirect(p);
     for (const m of orphanMemories) await this.queueMemory(m);
     for (const p of orphanPlaces) await this.sendPlaceToBackend(p);
     this.renderTimeline();
@@ -3332,6 +3337,8 @@ class JourneyApp {
       this.dates.markSynced(p.type === "date_plan" ? "plan" : "idea", p.id);
     } else if (p.type === "special_day" && this.calendar) {
       this.calendar.markSynced(p.id);
+    } else if (p.type === "wish" && this.wishes) {
+      this.wishes.markSynced(p.id);
     }
   }
 
@@ -3376,6 +3383,7 @@ class JourneyApp {
     this.mergePeriod(data.period);
     await this.applyDatesData(data);
     await this.applySpecialDaysData(data);
+    await this.applyWishesData(data);
     if (data.since === 0 && this.isAuthenticated) await this.adoptUnsyncedLocal(data);
     if (Number.isFinite(Number(data.serverTime))) {
       this.syncCursor = Math.max(0, Number(data.serverTime) - SYNC_CURSOR_OVERLAP_MS);
@@ -3480,6 +3488,24 @@ class JourneyApp {
     if (!supported) return;
     this.calendar.mergePulled(data);
     if (data.since === 0) for (const p of this.calendar.unsyncedPayloads(data)) await this.enqueueDirect(p);
+    if (becameReady && this.syncEngine) this.syncEngine.flush();
+  }
+
+  /**
+   * Wishes have their own gate: a backend deployed for job 2 returns specialDays but answers "ignored" to wish,
+   * and the engine would then drop the entry. Uses enqueueDirect, never sendToBackend (syncReady).
+   */
+  async applyWishesData(data) {
+    if (data.isAuth !== true || !this.wishes) return;
+    const supported = Array.isArray(data.wishes);
+    const becameReady = supported && this.wishesBackendReady !== true;
+    if (supported !== (this.wishesBackendReady === true)) {
+      this.wishesBackendReady = supported;
+      this.saveData(WISHES_BACKEND_KEY, supported);
+    }
+    if (!supported) return;
+    this.wishes.mergePulled(data);
+    if (data.since === 0) for (const p of this.wishes.unsyncedPayloads(data)) await this.enqueueDirect(p);
     if (becameReady && this.syncEngine) this.syncEngine.flush();
   }
 

@@ -45,8 +45,8 @@ test("dates backend: guest GET keys are unchanged; authenticated GET adds the da
   assertEqual(Object.keys(guest), ["serverTime", "isAuth", "since", "memories", "places", "period", "tasks", "deleted"]);
   assertEqual(Object.keys(guest.deleted), ["memories", "places"]);
   const auth = g.get(GD_PASS);
-  assertEqual(Object.keys(auth), ["serverTime", "isAuth", "since", "memories", "places", "period", "tasks", "deleted", "datePlans", "dateIdeas", "specialDays"]);
-  assertEqual(Object.keys(auth.deleted), ["memories", "places", "datePlans", "dateIdeas", "specialDays"]);
+  assertEqual(Object.keys(auth), ["serverTime", "isAuth", "since", "memories", "places", "period", "tasks", "deleted", "datePlans", "dateIdeas", "specialDays", "wishes"]);
+  assertEqual(Object.keys(auth.deleted), ["memories", "places", "datePlans", "dateIdeas", "specialDays", "wishes"]);
 });
 
 test("dates backend: delete_date_plan is a tombstone that blocks resurrection", () => {

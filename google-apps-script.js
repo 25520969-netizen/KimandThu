@@ -263,7 +263,7 @@ function handleTask_(ss, data) {
 }
 
 // ---------------------------------------------------------------------------
-// Hẹn hò: kế hoạch, ý tưởng và ngày đặc biệt (Kind "day") trong sheet Dates, tạo khi ghi lần đầu
+// Hẹn hò: kế hoạch, ý tưởng, ngày đặc biệt (Kind "day") và ước mơ (Kind "wish") trong sheet Dates, tạo khi ghi lần đầu
 // DataJson là bản ghi đã lọc và là cột duy nhất app đọc lại; Title/Date chỉ để người xem sheet.
 // ---------------------------------------------------------------------------
 var DATES_WIDTH = 8;
@@ -276,6 +276,10 @@ var DAY_KINDS_ = ["birthday", "anniversary", "other"];
 var DAY_REPEATS_ = ["yearly", "once"];
 var DAY_REMINDERS_ = [-1, 0, 1, 3, 7, 14];
 var DAY_CLAMP_ = { title: 60, note: 200 };
+var WISH_KINDS_ = ["try", "go", "buy", "other"];
+var WISH_STATUSES_ = ["open", "done"];
+var WISH_CLAMP_ = { title: 80, note: 200, placeName: 120, id: 64, targetMax: 99 };
+var WISH_TARGET_MIN_ = 2;
 
 function clip_(value, max) {
   return String(value == null ? "" : value).slice(0, max);
@@ -350,15 +354,49 @@ function sanitizeSpecialDay_(data) {
   };
 }
 
+function isWholeNumber_(value) {
+  return typeof value === "number" && isFinite(value) && Math.floor(value) === value;
+}
+
+/** Ước mơ: chỉ các khóa này vào DataJson (không passcode, không khóa lạ); bộ đếm nằm trong 0…target. */
+function sanitizeWish_(data) {
+  var status = WISH_STATUSES_.indexOf(data.status) !== -1 ? data.status : "open";
+  var target = data.target;
+  target = (isWholeNumber_(target) && target >= WISH_TARGET_MIN_ && target <= WISH_CLAMP_.targetMax) ? target : 0;
+  var progress = (isWholeNumber_(data.progress) && data.progress >= 0) ? Math.min(data.progress, target) : 0;
+  var doneOn = String(data.doneOn == null ? "" : data.doneOn);
+  return {
+    title: clip_(data.title, WISH_CLAMP_.title),
+    kind: WISH_KINDS_.indexOf(data.kind) !== -1 ? data.kind : "other",
+    note: clip_(data.note, WISH_CLAMP_.note),
+    placeId: clip_(data.placeId, WISH_CLAMP_.id),
+    placeName: clip_(data.placeName, WISH_CLAMP_.placeName),
+    target: target,
+    progress: progress,
+    status: status,
+    doneOn: (status === "done" && DATE_PATTERN_.test(doneOn)) ? doneOn : "",
+    memoryId: clip_(data.memoryId, WISH_CLAMP_.id),
+    planId: clip_(data.planId, WISH_CLAMP_.id),
+    createdAt: Number(data.createdAt) || 0
+  };
+}
+
+function sanitizeDateRecord_(data, kind) {
+  if (kind === "plan") return sanitizePlan_(data);
+  if (kind === "day") return sanitizeSpecialDay_(data);
+  if (kind === "wish") return sanitizeWish_(data);
+  return sanitizeIdea_(data);
+}
+
 function handleDateRecord_(ss, data, kind) {
   var id = requireId_(data);
   var sheet = getSheet_(ss, SHEET_DEFS.dates);
   var row = findRow_(sheet, id);
   var old = readRow_(sheet, row, DATES_WIDTH);
   if (old && isTrue_(old[7])) return { status: "success", deleted: true, id: id };
-  var record = kind === "plan" ? sanitizePlan_(data) : (kind === "day" ? sanitizeSpecialDay_(data) : sanitizeIdea_(data));
+  var record = sanitizeDateRecord_(data, kind);
   writeRow_(sheet, row, [
-    id, kind, sheetText_(record.title || ""), kind === "idea" ? "" : record.date, JSON.stringify(record),
+    id, kind, sheetText_(record.title || ""), kind === "idea" ? "" : (kind === "wish" ? record.doneOn : record.date), JSON.stringify(record),
     old ? old[5] : (record.createdAt || Date.now()), Date.now(), false
   ]);
   return { status: "success", id: id };
@@ -386,7 +424,9 @@ var POST_HANDLERS = {
   date_idea: function (ss, d) { return handleDateRecord_(ss, d, "idea"); },
   delete_date_idea: function (ss, d) { return handleDeleteDateRecord_(ss, d, "idea"); },
   special_day: function (ss, d) { return handleDateRecord_(ss, d, "day"); },
-  delete_special_day: function (ss, d) { return handleDeleteDateRecord_(ss, d, "day"); }
+  delete_special_day: function (ss, d) { return handleDeleteDateRecord_(ss, d, "day"); },
+  wish: function (ss, d) { return handleDateRecord_(ss, d, "wish"); },
+  delete_wish: function (ss, d) { return handleDeleteDateRecord_(ss, d, "wish"); }
 };
 
 function doPost(e) {
@@ -472,7 +512,7 @@ function readPeriod_(ss) {
   };
 }
 
-var DATES_OUT_KEYS_ = { plan: "datePlans", idea: "dateIdeas", day: "specialDays" };
+var DATES_OUT_KEYS_ = { plan: "datePlans", idea: "dateIdeas", day: "specialDays", wish: "wishes" };
 
 /** Chỉ gọi khi đã xác thực. Dòng có DataJson hỏng hoặc Kind lạ bị bỏ qua. */
 function collectDates_(ss, since, out) {
@@ -514,9 +554,11 @@ function doGet(e) {
     out.datePlans = [];
     out.dateIdeas = [];
     out.specialDays = [];
+    out.wishes = [];
     out.deleted.datePlans = [];
     out.deleted.dateIdeas = [];
     out.deleted.specialDays = [];
+    out.deleted.wishes = [];
     collectDates_(ss, since, out);
   }
   return json_(out);

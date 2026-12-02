@@ -431,3 +431,139 @@ test("initWishes: builds the controller and a failure only leaves wishes null", 
   }
   assertEqual(broken.wishes, null);
 });
+
+// ---------- job 3 M3: wishes sync integration ----------
+
+function jaWishesInst(extra) {
+  const inst = jaDaysInst();
+  inst.wishesBackendReady = false;
+  inst.wishes = {
+    mergePulled: () => { inst.jaLog.wishMerged = (inst.jaLog.wishMerged || 0) + 1; },
+    unsyncedPayloads: () => [],
+    orphanPendingPayloads: () => [],
+    markSynced: () => {}
+  };
+  return Object.assign(inst, extra || {});
+}
+
+asyncTest("applyWishesData: an old backend without the key keeps the flag false and merges nothing", async () => {
+  const inst = jaWishesInst();
+  await inst.applyWishesData({ isAuth: true, since: 0, datePlans: [], dateIdeas: [], specialDays: [], deleted: { specialDays: [] } });
+  assertEqual(inst.wishesBackendReady, false);
+  assertEqual(inst.jaLog.wishMerged || 0, 0);
+  assertEqual(inst.jaLog.saved, []);
+  assertEqual(inst.jaLog.flushed, 0);
+});
+
+asyncTest("applyWishesData: the key sets and saves the flag once, merges once and flushes once; a pull without it turns it off", async () => {
+  const inst = jaWishesInst();
+  await inst.applyWishesData({ isAuth: true, since: 5, wishes: [], deleted: { wishes: [] } });
+  assertEqual(inst.wishesBackendReady, true);
+  assertEqual(inst.jaLog.saved, [["journey_wishes_backend_v1", true]]);
+  assertEqual(inst.jaLog.wishMerged, 1);
+  assertEqual(inst.jaLog.flushed, 1);
+  await inst.applyWishesData({ isAuth: true, since: 5, wishes: [] });
+  assertEqual(inst.jaLog.flushed, 1, "no extra flush once ready");
+  assertEqual(inst.jaLog.saved.length, 1, "flag saved only on change");
+  await inst.applyWishesData({ isAuth: true, since: 5, specialDays: [] });
+  assertEqual(inst.wishesBackendReady, false, "a pull without the key turns it off");
+  assertEqual(inst.jaLog.saved, [["journey_wishes_backend_v1", true], ["journey_wishes_backend_v1", false]]);
+  assertEqual(inst.jaLog.wishMerged, 2);
+});
+
+asyncTest("applyWishesData: a guest response or a missing wishes controller changes nothing", async () => {
+  const inst = jaWishesInst();
+  await inst.applyWishesData({ isAuth: false, since: 0, wishes: [] });
+  assertEqual([inst.wishesBackendReady, inst.jaLog.wishMerged || 0, inst.jaLog.saved], [false, 0, []]);
+  inst.wishes = null;
+  await inst.applyWishesData({ isAuth: true, since: 0, wishes: [] });
+  assertEqual([inst.wishesBackendReady, inst.jaLog.saved], [false, []]);
+});
+
+asyncTest("applyWishesData: no deadlock while syncReady never resolves; unsynced payloads are enqueued directly", async () => {
+  const inst = jaWishesInst({ syncReady: new Promise(() => {}) });
+  inst.wishes.unsyncedPayloads = () => [{ type: "wish", id: "wish-1" }];
+  await inst.applyWishesData({ isAuth: true, since: 0, wishes: [] });
+  assertEqual(inst.jaLog.enqueued, ["wish:wish-1"]);
+  assertEqual(inst.jaLog.sent, 0);
+});
+
+asyncTest("initSync: the real gate holds wishes back until wishesBackendReady", async () => {
+  const inst = Object.create(JourneyAppClass.prototype);
+  const jaWiSent = [];
+  Object.assign(inst, { config: { apiUrl: "" }, memories: [], places: [], renderTimeline: noop, showToast: noop,
+    dates: null, calendar: null, wishes: null, isAuthenticated: true,
+    postToBackend: (p) => { jaWiSent.push(p); return Promise.resolve({ status: "success" }); } });
+  await inst.initSync();
+  inst.datesBackendReady = true;
+  inst.specialDaysBackendReady = true;
+  inst.wishesBackendReady = false;
+  await inst.syncEngine.enqueue("date_plan:plan-1", { type: "date_plan", id: "plan-1" });
+  await inst.syncEngine.enqueue("special_day:day-1", { type: "special_day", id: "day-1" });
+  await inst.syncEngine.enqueue("wish:wish-1", { type: "wish", id: "wish-1" });
+  await inst.syncEngine.flush();
+  assertEqual(jaWiSent.map((p) => p.id), ["plan-1", "day-1"]);
+  assertEqual(inst.syncEngine.keys(), ["wish:wish-1"]);
+  inst.wishesBackendReady = true;
+  await inst.syncEngine.flush();
+  assertEqual(jaWiSent.map((p) => p.id), ["plan-1", "day-1", "wish-1"]);
+  assertEqual(inst.syncEngine.keys(), []);
+});
+
+asyncTest("applyPulledData: a gated wish upsert whose id the server has survives the first pull with wishes and is sent", async () => {
+  const inst = jaWishesInst({ isAuthenticated: true, mergeMemories: noop, mergePlaces: noop, mergePeriod: noop });
+  const jaWiSent = [];
+  inst.syncEngine = new SyncEngine({
+    store: createMemoryOutboxStore(), now: () => 0,
+    send: (p) => { jaWiSent.push(p); return Promise.resolve({ status: "success" }); },
+    canSend: (e) => !isWishOutboxKey(e.key) || inst.wishesBackendReady === true
+  });
+  await inst.syncEngine.enqueue("wish:wish-1", { type: "wish", id: "wish-1", title: "Mới" });
+  await inst.syncEngine.flush();
+  assertEqual(jaWiSent, [], "gated");
+  await inst.applyPulledData({
+    isAuth: true, since: 5, serverTime: 10000, memories: [], places: [], datePlans: [], dateIdeas: [], specialDays: [],
+    wishes: [{ id: "wish-1", title: "Cũ", updatedAt: 9000 }],
+    deleted: { memories: [], places: [], datePlans: [], dateIdeas: [], specialDays: [], wishes: [] }
+  });
+  await inst.syncEngine.flush();
+  assertEqual(inst.wishesBackendReady, true);
+  assertEqual(jaWiSent.map((p) => [p.type, p.id, p.title]), [["wish", "wish-1", "Mới"]]);
+  assertEqual(inst.syncEngine.keys(), []);
+});
+
+asyncTest("restoreQueuedState: date orphans, then special-day orphans, then wish orphans, then memories", async () => {
+  const calls = [];
+  const inst = jaWishesInst({ memories: [{ id: "m1", syncState: "pending" }], places: [], renderTimeline: noop });
+  inst.dates.orphanPendingPayloads = () => [{ type: "date_plan", id: "plan-1" }];
+  inst.calendar.orphanPendingPayloads = () => [{ type: "special_day", id: "day-1" }];
+  inst.wishes.orphanPendingPayloads = () => [{ type: "wish", id: "wish-1" }];
+  inst.syncEngine.getEntry = () => null;
+  inst.syncEngine.enqueue = async (key) => { calls.push(key); };
+  inst.queueMemory = async () => { calls.push("memory"); };
+  await inst.restoreQueuedState();
+  assertEqual(calls, ["date_plan:plan-1", "special_day:day-1", "wish:wish-1", "memory"]);
+});
+
+test("handleWriteConfirmed: a confirmed wish marks the wish synced; a delete does not", () => {
+  const marked = [];
+  const inst = Object.create(JourneyAppClass.prototype);
+  inst.memories = [];
+  inst.places = [];
+  inst.dates = null;
+  inst.calendar = null;
+  inst.wishes = { markSynced: (id) => marked.push(id) };
+  inst.handleWriteConfirmed({ payload: { type: "wish", id: "wish-1" } }, { status: "success" });
+  inst.handleWriteConfirmed({ payload: { type: "delete_wish", id: "wish-2" } }, { status: "success" });
+  assertEqual(marked, ["wish-1"]);
+});
+
+test("initSync gate also uses isWishOutboxKey; applyPulledData calls applyWishesData after applySpecialDaysData", () => {
+  const start = journeyAppSource.indexOf("async initSync()");
+  const slice = journeyAppSource.slice(start, journeyAppSource.indexOf("async purgeRetiredOutbox()"));
+  assertTrue(slice.indexOf("isWishOutboxKey") !== -1, "isWishOutboxKey");
+  const pStart = journeyAppSource.indexOf("async applyPulledData(data)");
+  const pSlice = journeyAppSource.slice(pStart, journeyAppSource.indexOf("rememberTombstones(", pStart));
+  const days = pSlice.indexOf("await this.applySpecialDaysData(data);");
+  assertTrue(days > 0 && pSlice.indexOf("await this.applyWishesData(data);") > days, "order");
+});
