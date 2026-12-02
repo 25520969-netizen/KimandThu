@@ -53,3 +53,50 @@ test("isRetiredOutboxKey: only chat and note keys", () => {
   assertTrue(isRetiredOutboxKey("note:n1"));
   ["memory:m1", "place:p1", "period"].forEach((k) => assertEqual(isRetiredOutboxKey(k), false));
 });
+
+test("outboxKey: date plan and date idea types (M4)", () => {
+  assertEqual(outboxKey({ type: "date_plan", id: "plan-1" }), "date_plan:plan-1");
+  assertEqual(outboxKey({ type: "delete_date_plan", id: "plan-1" }), "date_plan:plan-1");
+  assertEqual(outboxKey({ type: "date_idea", id: "seed-001" }), "date_idea:seed-001");
+  assertEqual(outboxKey({ type: "delete_date_idea", id: "idea-1" }), "date_idea:idea-1");
+});
+
+test("isConfirmedByServer: date plans and ideas, with and without the keys (M4)", () => {
+  const e = (payload) => ({ payload: payload });
+  const pulled = { datePlans: [{ id: "plan-1" }], dateIdeas: [{ id: "idea-1" }],
+    deleted: { datePlans: ["plan-2"], dateIdeas: ["idea-2"] } };
+  assertEqual(isConfirmedByServer(e({ type: "date_plan", id: "plan-1" }), pulled), false, "BUG-02 date_plan");
+  assertEqual(isConfirmedByServer(e({ type: "date_idea", id: "idea-1" }), pulled), false, "BUG-02 date_idea");
+  assertTrue(isConfirmedByServer(e({ type: "delete_date_plan", id: "plan-2" }), pulled));
+  assertTrue(isConfirmedByServer(e({ type: "delete_date_idea", id: "idea-2" }), pulled));
+  assertEqual(isConfirmedByServer(e({ type: "date_plan", id: "plan-2" }), pulled), false);
+  assertEqual(isConfirmedByServer(e({ type: "delete_date_idea", id: "idea-1" }), pulled), false);
+  const old = { memories: [], places: [], deleted: { memories: [], places: [] } };
+  ["date_plan", "delete_date_plan", "date_idea", "delete_date_idea"].forEach((type) => {
+    assertEqual(isConfirmedByServer(e({ type: type, id: "x" }), old), false, type + " old backend");
+    assertEqual(isConfirmedByServer(e({ type: type, id: "x" }), {}), false, type + " no deleted key");
+  });
+});
+
+test("isDatesOutboxKey: only date plan and date idea keys (M4)", () => {
+  assertTrue(isDatesOutboxKey("date_plan:plan-1"));
+  assertTrue(isDatesOutboxKey("date_idea:seed-001"));
+  ["memory:m1", "place:p1", "period", "date_planx", "chat:c1", ""].forEach((k) => assertEqual(isDatesOutboxKey(k), false, k));
+});
+
+test("isConfirmedByServer: BUG-02 a pull never confirms a date upsert; date deletes, Moments and Places are unchanged", () => {
+  const B02_e = (payload) => ({ payload: payload });
+  const B02_pulled = {
+    datePlans: [{ id: "plan-1", updatedAt: 99999999999999 }],
+    dateIdeas: [{ id: "seed-001", source: "seed", favorite: true, hidden: false, updatedAt: 99999999999999 }],
+    deleted: { datePlans: ["plan-2"], dateIdeas: ["idea-2"] },
+    memories: [{ id: "m1" }], places: [{ id: "p1" }]
+  };
+  assertEqual(isConfirmedByServer(B02_e({ type: "date_plan", id: "plan-1" }), B02_pulled), false, "date_plan");
+  assertEqual(isConfirmedByServer(B02_e({ type: "date_plan", id: "plan-1", updatedAt: 1 }), B02_pulled), false, "date_plan updatedAt");
+  assertEqual(isConfirmedByServer(B02_e({ type: "date_idea", id: "seed-001" }), B02_pulled), false, "date_idea seed");
+  assertEqual(isConfirmedByServer(B02_e({ type: "delete_date_plan", id: "plan-2" }), B02_pulled), true, "delete_date_plan");
+  assertEqual(isConfirmedByServer(B02_e({ type: "delete_date_idea", id: "idea-2" }), B02_pulled), true, "delete_date_idea");
+  assertEqual(isConfirmedByServer(B02_e({ type: "memory", id: "m1" }), B02_pulled), true, "memory");
+  assertEqual(isConfirmedByServer(B02_e({ type: "place", id: "p1" }), B02_pulled), true, "place");
+});

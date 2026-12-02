@@ -7,17 +7,21 @@ A single-page PWA for a couple: love counter, Moments timeline, Places wishlist 
 - **Moments** feed or 3-column grid, month separators, "Ngày này năm xưa", milestone countdown (every 100 days and each anniversary), photo placeholder for photo-less memories.
 - **Places** wishlist with GPS tools (nearest, "have we been here?", add current spot); marking a place visited offers to save a linked moment.
 - **Period care** with a recorded history, predictions from the mean of recent cycles shown as a date window, a once-a-day alert, and data synced between both phones (couple-only).
+- **Hẹn hò** (couple-only): ý tưởng hẹn hò, bốc ngẫu nhiên, lên kế hoạch, Sắp tới/Đã qua, xong → lưu khoảnh khắc, thẻ buổi hẹn sắp tới. Plans, own ideas and the favourite/hidden state of built-in ideas sync between both phones once the new backend is deployed (see below).
 - Bottom tab bar, bottom-sheet forms, pinch-zoom, reduced-motion support, offline viewing through a service worker.
 
 ## Architecture
 
 ```
 index.html + app.js + styles.css          UI (vanilla JS)
-src/utils/       safe_url, local_date      pure helpers
+src/utils/       safe_url, local_date, vi_format   pure helpers
 src/services/    period_cycle, sync_*, geo_policy, spaced_queue   pure logic (unit tested)
+src/services/    date_ideas_seed, date_ideas, date_plans   Hẹn hò: built-in ideas, idea and plan logic, sync payloads
 src/adapters/    outbox_store              IndexedDB outbox (memory fallback)
+src/adapters/    dates_store               Hẹn hò plans/ideas in localStorage (backup of unreadable data)
 src/ui/          app_shell, register_service_worker   tab bar, sticky counter, service worker registration
-src/styles/      app_shell.css             mobile shell, feed/grid, bottom sheets, accessibility overrides
+src/ui/          date_templates, dates_controller   Hẹn hò screens, sheets, home card, sync seam
+src/styles/      app_shell.css, dates.css  mobile shell, feed/grid, bottom sheets, Hẹn hò, accessibility overrides
 sw.js                                      service worker (precache + stale-while-revalidate)
 google-apps-script.js                      backend (deployed separately, see below)
 tests/           unit tests                scripts/test.sh
@@ -33,7 +37,11 @@ tests/           unit tests                scripts/test.sh
 4. **Deploy → New deployment → Web app**: *Execute as* **Me**, *Who has access* **Anyone**. Copy the `/exec` URL.
    - After changing the script, use **Deploy → Manage deployments → Edit → New version**, or create a new deployment if the old URL must stop working.
 5. In the app, **Cài đặt → Link Google Apps Script Backend**: paste the `/exec` URL. Both phones must enter the passcode once.
-6. Sheets are created automatically (`Memories`, `Places`, `Period`). The old `Tasks` sheet is only kept for legacy clients.
+6. Sheets are created automatically (`Memories`, `Places`, `Period`, and `Dates` on the first Hẹn hò write). The old `Tasks` sheet is only kept for legacy clients.
+
+**Updating to the Hẹn hò version (manual redeploy required).** After updating to this version, the owner must paste the new `google-apps-script.js` and redeploy manually (**Deploy → Manage deployments → Edit → New version**, keeping the same URL). Until then, plans and ideas stay on each phone with "Chưa đồng bộ", while Moments, Places and Bé keep syncing. Before redeploying, check that the spreadsheet has no unrelated sheet named `Dates`.
+
+To roll back, redeploy the previous Apps Script version (**Deploy → Manage deployments → Edit →** pick the previous version). The old script ignores the leftover `Dates` sheet. Plans and ideas stay on each phone, marked "Chưa đồng bộ", until the new version is deployed again.
 
 To rotate the passcode: change `APP_PASSCODE`. Phones notice on the next sync, return to guest mode and ask for the new one.
 
@@ -51,6 +59,7 @@ The Apps Script is tested against in-memory fakes of Sheets/Drive/Lock (`tests/u
 
 - The site and repo are public. Secrets live only in Script properties and in each user's head/device.
 - Guests can read the Moments timeline and Places; period data needs the passcode.
+- Hẹn hò plans and ideas need the passcode too, like period data: the backend returns them only to an authenticated request and refuses unauthenticated writes.
 - All URLs rendered into HTML pass an `https`-only allow-list and are escaped; a Content-Security-Policy restricts scripts to this origin (no inline scripts or handlers; keep it that way — `tests/unit/ui` checks it).
 
 ## Known limitations

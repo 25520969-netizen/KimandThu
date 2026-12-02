@@ -151,6 +151,18 @@
     return list.filter((i) => i.source === "seed" && i.hidden);
   }
 
+  /** Outbox payload of an idea record (own idea or seed state): a whitelist, never syncState or updatedAt. */
+  function dateIdeaPayload(record) {
+    if (record.source === "seed") {
+      return { type: "date_idea", id: record.id, source: "seed", favorite: record.favorite === true, hidden: record.hidden === true };
+    }
+    return {
+      type: "date_idea", id: record.id, source: "own", title: record.title, category: record.category,
+      budget: record.budget, note: record.note, placeId: record.placeId, favorite: record.favorite === true,
+      hidden: false, createdAt: record.createdAt
+    };
+  }
+
   function pickRandomIdea(candidates, recentIds, random) {
     if (!candidates.length) return null;
     const recent = new Set(recentIds);
@@ -169,6 +181,7 @@
   }
 
   root.IDEA_RECENT_WINDOW = IDEA_RECENT_WINDOW;
+  root.dateIdeaPayload = dateIdeaPayload;
   root.isSeedIdeaId = isSeedIdeaId;
   root.normalizeIdeaFields = normalizeIdeaFields;
   root.createOwnIdea = createOwnIdea;

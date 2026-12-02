@@ -121,3 +121,148 @@ asyncTest("purgeRetiredOutbox removes only chat and note entries", async () => {
   await app.purgeRetiredOutbox();
   assertEqual(removed, ["chat:c1", "note:n1"]);
 });
+
+// ---------- M4: Hẹn hò sync integration ----------
+
+function jaDatesInst(extra) {
+  const inst = Object.create(JourneyAppClass.prototype);
+  const log = { saved: [], merged: 0, flushed: 0, enqueued: [], sent: 0 };
+  inst.datesBackendReady = false;
+  inst.saveData = (key, value) => { log.saved.push([key, value]); return true; };
+  inst.syncEngine = {
+    keys: () => [],
+    flush: () => { log.flushed += 1; return Promise.resolve(); },
+    enqueue: async (key) => { log.enqueued.push(key); }
+  };
+  inst.sendToBackend = () => { log.sent += 1; return Promise.resolve(); };
+  inst.dates = {
+    mergePulled: () => { log.merged += 1; },
+    unsyncedPayloads: () => [],
+    orphanPendingPayloads: () => []
+  };
+  return Object.assign(inst, extra || {}, { jaLog: log });
+}
+
+asyncTest("applyDatesData: an old backend without the keys keeps the flag false and merges nothing", async () => {
+  const inst = jaDatesInst();
+  await inst.applyDatesData({ isAuth: true, since: 0, memories: [], places: [], deleted: { memories: [], places: [] } });
+  assertEqual(inst.datesBackendReady, false);
+  assertEqual(inst.jaLog.merged, 0);
+  assertEqual(inst.jaLog.saved, []);
+  assertEqual(inst.jaLog.flushed, 0);
+});
+
+asyncTest("applyDatesData: the keys set and save the flag, merge once and flush once", async () => {
+  const inst = jaDatesInst();
+  await inst.applyDatesData({ isAuth: true, since: 5, datePlans: [], dateIdeas: [], deleted: { datePlans: [], dateIdeas: [] } });
+  assertEqual(inst.datesBackendReady, true);
+  assertEqual(inst.jaLog.saved, [["journey_dates_backend_v1", true]]);
+  assertEqual(inst.jaLog.merged, 1);
+  assertEqual(inst.jaLog.flushed, 1);
+  await inst.applyDatesData({ isAuth: true, since: 5, datePlans: [], dateIdeas: [] });
+  assertEqual(inst.jaLog.flushed, 1, "no extra flush once ready");
+  assertEqual(inst.jaLog.saved.length, 1, "flag saved only on change");
+});
+
+asyncTest("applyDatesData: a rollback to an old backend turns the flag off again", async () => {
+  const inst = jaDatesInst({ datesBackendReady: true });
+  await inst.applyDatesData({ isAuth: true, since: 5, memories: [] });
+  assertEqual(inst.datesBackendReady, false);
+  assertEqual(inst.jaLog.saved, [["journey_dates_backend_v1", false]]);
+  assertEqual(inst.jaLog.merged, 0);
+});
+
+asyncTest("applyDatesData: a guest response changes nothing", async () => {
+  const inst = jaDatesInst();
+  await inst.applyDatesData({ isAuth: false, since: 0, datePlans: [], dateIdeas: [] });
+  assertEqual(inst.datesBackendReady, false);
+  assertEqual(inst.jaLog.merged, 0);
+  assertEqual(inst.jaLog.saved, []);
+});
+
+asyncTest("applyDatesData: no deadlock while syncReady never resolves; unsynced payloads are enqueued directly", async () => {
+  const inst = jaDatesInst({ syncReady: new Promise(() => {}) });
+  inst.dates.unsyncedPayloads = () => [{ type: "date_plan", id: "plan-1" }];
+  await inst.applyDatesData({ isAuth: true, since: 0, datePlans: [], dateIdeas: [] });
+  assertEqual(inst.jaLog.enqueued, ["date_plan:plan-1"]);
+  assertEqual(inst.jaLog.sent, 0);
+});
+
+asyncTest("restoreQueuedState: date orphans are enqueued directly, never through sendToBackend", async () => {
+  const inst = jaDatesInst({ memories: [], places: [], renderTimeline: noop });
+  inst.dates.orphanPendingPayloads = () => [{ type: "date_idea", id: "seed-001" }];
+  inst.syncEngine.getEntry = () => null;
+  await inst.restoreQueuedState();
+  assertEqual(inst.jaLog.enqueued, ["date_idea:seed-001"]);
+  assertEqual(inst.jaLog.sent, 0);
+});
+
+asyncTest("restoreQueuedState: PR-01 the date loop runs before the memory loop", async () => {
+  const calls = [];
+  const inst = jaDatesInst({ memories: [{ id: "m1", syncState: "pending" }], places: [], renderTimeline: noop });
+  inst.dates.orphanPendingPayloads = () => [{ type: "date_plan", id: "plan-1" }];
+  inst.syncEngine.getEntry = () => null;
+  inst.syncEngine.enqueue = async (key) => { calls.push("date:" + key); };
+  inst.queueMemory = async () => { calls.push("memory"); };
+  await inst.restoreQueuedState();
+  assertEqual(calls, ["date:date_plan:plan-1", "memory"]);
+});
+
+asyncTest("enqueueDirect: logs and survives an enqueue failure; no engine is a no-op", async () => {
+  const inst = jaDatesInst();
+  inst.syncEngine.enqueue = async () => { throw new Error("quota"); };
+  await inst.enqueueDirect({ type: "date_plan", id: "plan-1" });
+  inst.syncEngine = null;
+  await inst.enqueueDirect({ type: "date_plan", id: "plan-1" });
+  assertEqual(inst.jaLog.flushed, 0);
+});
+
+test("handleWriteConfirmed: a confirmed date write marks the record synced", () => {
+  const marked = [];
+  const inst = Object.create(JourneyAppClass.prototype);
+  inst.memories = [];
+  inst.places = [];
+  inst.dates = { markSynced: (kind, id) => marked.push([kind, id]) };
+  inst.handleWriteConfirmed({ payload: { type: "date_plan", id: "plan-1" } }, { status: "success" });
+  inst.handleWriteConfirmed({ payload: { type: "date_idea", id: "seed-001" } }, { status: "success" });
+  inst.handleWriteConfirmed({ payload: { type: "delete_date_plan", id: "plan-2" } }, { status: "success" });
+  assertEqual(marked, [["plan", "plan-1"], ["idea", "seed-001"]]);
+});
+
+test("initSync: the engine gets a canSend gate built on isDatesOutboxKey", () => {
+  const start = journeyAppSource.indexOf("async initSync()");
+  const end = journeyAppSource.indexOf("async purgeRetiredOutbox()");
+  assertTrue(start > 0 && end > start, "initSync slice found");
+  const slice = journeyAppSource.slice(start, end);
+  assertTrue(slice.indexOf("canSend:") !== -1, "canSend");
+  assertTrue(slice.indexOf("isDatesOutboxKey") !== -1, "isDatesOutboxKey");
+});
+
+test("applyPulledData calls applyDatesData after mergePeriod", () => {
+  const start = journeyAppSource.indexOf("async applyPulledData(data)");
+  const slice = journeyAppSource.slice(start, journeyAppSource.indexOf("rememberTombstones(", start));
+  const period = slice.indexOf("this.mergePeriod(data.period);");
+  assertTrue(period > 0 && slice.indexOf("await this.applyDatesData(data);") > period, "order");
+});
+
+asyncTest("applyPulledData: BUG-L1 a gated date upsert whose id the server has survives the first pull after a redeploy and is sent", async () => {
+  const inst = jaDatesInst({ isAuthenticated: true, mergeMemories: noop, mergePlaces: noop, mergePeriod: noop });
+  const jaB02Sent = [];
+  inst.syncEngine = new SyncEngine({
+    store: createMemoryOutboxStore(), now: () => 0,
+    send: (p) => { jaB02Sent.push(p); return Promise.resolve({ status: "success" }); },
+    canSend: (e) => !isDatesOutboxKey(e.key) || inst.datesBackendReady === true
+  });
+  await inst.syncEngine.enqueue("date_plan:plan-1", { type: "date_plan", id: "plan-1", title: "Mới" });
+  await inst.syncEngine.flush();
+  assertEqual(jaB02Sent, [], "gated");
+  await inst.applyPulledData({
+    isAuth: true, since: 5, serverTime: 10000, memories: [], places: [],
+    datePlans: [{ id: "plan-1", title: "Cũ", updatedAt: 9000 }], dateIdeas: [],
+    deleted: { memories: [], places: [], datePlans: [], dateIdeas: [] }
+  });
+  await inst.syncEngine.flush();
+  assertEqual(inst.datesBackendReady, true);
+  assertEqual(jaB02Sent.map((p) => [p.type, p.id, p.title]), [["date_plan", "plan-1", "Mới"]]);
+  assertEqual(inst.syncEngine.keys(), []);
+});

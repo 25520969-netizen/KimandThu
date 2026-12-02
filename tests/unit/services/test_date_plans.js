@@ -202,3 +202,17 @@ test("plans: resolvePlanPlace and resolvePlanMemory", () => {
   assertEqual(resolvePlanMemory(DP_PLAN("a", "2026-12-14", "", { memoryId: "m1" }), undefined), null);
   assertEqual(resolvePlanMemory(DP_PLAN("a", "2026-12-14", ""), [{ id: "m1" }]), null);
 });
+
+test("plans: datePlanPayload is a whitelist with a boolean checklist (M4)", () => {
+  const plan = DP_PLAN("plan-1", "2026-12-19", "17:30", {
+    syncState: "pending", updatedAt: 5000, passcode: "correct-horse-battery", evil: "x",
+    checklist: [{ text: "Hoa", done: "yes" }, { text: "Vé", done: true, extra: 1 }]
+  });
+  const p = datePlanPayload(plan);
+  assertEqual(Object.keys(p), ["type", "id", "title", "date", "time", "placeId", "placeName", "checklist",
+    "budget", "notes", "status", "ideaId", "ideaTitle", "memoryId", "createdAt"]);
+  assertEqual(p.type, "date_plan");
+  assertEqual(p.checklist, [{ text: "Hoa", done: false }, { text: "Vé", done: true }]);
+  ["syncState", "updatedAt", "passcode", "evil"].forEach((k) => assertTrue(!(k in p), k));
+  assertEqual(plan.syncState, "pending", "input not mutated");
+});

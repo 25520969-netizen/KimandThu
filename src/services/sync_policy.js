@@ -15,7 +15,9 @@
   const KEY_PREFIX_BY_TYPE = {
     memory: "memory", delete_memory: "memory",
     place: "place", delete_place: "place", toggle_place: "place",
-    period: "period"
+    period: "period",
+    date_plan: "date_plan", delete_date_plan: "date_plan",
+    date_idea: "date_idea", delete_date_idea: "date_idea"
   };
 
   /** Writes to the same record share one key, so a newer write replaces an older queued one. */
@@ -28,6 +30,11 @@
   /** True for outbox keys of the removed chat and timed-note features (dropped on start). */
   function isRetiredOutboxKey(key) {
     return String(key).startsWith("chat:") || String(key).startsWith("note:");
+  }
+
+  /** True for outbox keys of Hẹn hò plans and ideas (held back until the backend supports them). */
+  function isDatesOutboxKey(key) {
+    return String(key).startsWith("date_plan:") || String(key).startsWith("date_idea:");
   }
 
   function backoffMs(attempts) {
@@ -51,7 +58,7 @@
     return (list || []).map((x) => String(x.id !== undefined ? x.id : x));
   }
 
-  /** True when the pulled data shows the queued write is already stored on the server. */
+  /** True when the pulled data proves the queued write is stored on the server. A date plan or idea upsert is never confirmed by a pull, only by its send reply (BUG-02). */
   function isConfirmedByServer(entry, pulled) {
     const p = entry.payload;
     if (p.type === "period") {
@@ -63,11 +70,16 @@
     if (p.type === "delete_place") return (deleted.places || []).map(String).includes(id);
     if (p.type === "memory") return idList(pulled.memories).includes(id);
     if (p.type === "place" || p.type === "toggle_place") return idList(pulled.places).includes(id);
+    if (p.type === "delete_date_plan") return (deleted.datePlans || []).map(String).includes(id);
+    if (p.type === "delete_date_idea") return (deleted.dateIdeas || []).map(String).includes(id);
+    // BUG-02: a pulled row may be older than the queued write (the date payload has no version), so only a send reply confirms a date upsert.
+    if (p.type === "date_plan" || p.type === "date_idea") return false;
     return false;
   }
 
   root.outboxKey = outboxKey;
   root.isRetiredOutboxKey = isRetiredOutboxKey;
+  root.isDatesOutboxKey = isDatesOutboxKey;
   root.backoffMs = backoffMs;
   root.isDue = isDue;
   root.pollIntervalMs = pollIntervalMs;

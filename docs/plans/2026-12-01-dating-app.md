@@ -2,7 +2,7 @@
 
 - **Status:** APPROVED
 - **Source:** `docs/advice/2026-12-01-dating-app.md` (the brief, binding scope R1–R13), `docs/advice/2026-12-01-design-dating-app.md` (the spec, UI-1…UI-28), `docs/room/request.md` (the request).
-- **Revision:** 4 (2026-12-02). Resolves triage `docs/reports/2026-12-01-triage-dating-app-m1-t1.md`, row BLOCKED (`replan`): browser checks move out of the checkbox Steps into untickable **Browser check** blocks (logged as T-BLOCKED). Revision 3 resolved review `docs/reports/2026-12-01-review-dating-app-c1r2.md` findings PR-09 and PR-10. Revision 2 resolved review `docs/reports/2026-12-01-review-dating-app-c1r1.md` findings PR-01…PR-08. Each change is logged in the Decision log as R-PR-nn.
+- **Revision:** 5 (2026-12-02). Resolves triage `docs/reports/2026-12-01-triage-dating-app-m4-t6.md`, row BUG-02 (`replan`, bug report `docs/reports/2026-12-01-bugs-dating-app-m4-r2.md`): a pull no longer confirms a queued date plan or idea upsert; only the send reply does. The work is the new Task 4.5 (logged as T6-BUG-02). Revision 4 resolved triage `docs/reports/2026-12-01-triage-dating-app-m1-t1.md`, row BLOCKED (`replan`): browser checks move out of the checkbox Steps into untickable **Browser check** blocks (logged as T-BLOCKED). Revision 3 resolved review `docs/reports/2026-12-01-review-dating-app-c1r2.md` findings PR-09 and PR-10. Revision 2 resolved review `docs/reports/2026-12-01-review-dating-app-c1r1.md` findings PR-01…PR-08. Each change is logged in the Decision log as R-PR-nn.
 - **Goal:** a couple-only "Hẹn hò" tab where Kim and Thư browse and pick date ideas, plan a date (day, time, place, checklist, budget, notes), see Upcoming and Past dates, finish a date into a linked Moment, see a gentle home card for a date in the next 24 h, and sync plans and own ideas between both phones, offline-first.
 - **Approach:**
   - M1 builds pure, unit-tested services (seed, ideas, plans, local store) with no visible change.
@@ -10,7 +10,7 @@
   - M4 adds sync: new outbox record types, one lazily created `Dates` sheet in Apps Script, and a capability check, so a client whose backend is not yet redeployed keeps everything queued locally and never breaks Moments/Places/Period sync.
 - **Stack:** vanilla JS SPA, no build step (`index.html`, `app.js`, `src/**`), IIFE modules that attach to `window`, plain CSS per feature, dependency-free test runner `tests/run_tests.js` run by `sh scripts/test.sh` (macOS `jsc`; no Node on this machine), Google Apps Script backend `google-apps-script.js` tested with in-memory fakes.
 - **Baseline:** `sh scripts/test.sh` → exit 0, `212 passed, 0 failed` (run 2026-12-02 on HEAD `3a70328`; the tree has only untracked docs and `.DS_Store` changes).
-- **UI checks:** UI-1 → Task 2.1 · UI-2 → Task 2.1 · UI-3 → Tasks 2.1, 2.3 · UI-4 → Tasks 2.1, 3.2 · UI-5 → Tasks 1.3, 3.3 · UI-6 → Task 3.1 · UI-7 → Tasks 1.3, 3.3 · UI-8 → Tasks 3.1, 3.3 · UI-9 → Tasks 2.3, 3.3 · UI-10 → Tasks 2.2, 2.3 · UI-11 → Task 1.1 · UI-12 → Tasks 2.2, 2.3 · UI-13 → Tasks 1.2, 2.4 · UI-14 → Task 2.4 · UI-15 → Task 3.2 · UI-16 → Tasks 1.3, 3.2 · UI-17 → Task 3.3 · UI-18 → Task 3.4 · UI-19 → Task 3.3 · UI-20 → Tasks 1.3, 3.5 · UI-21 → Tasks 2.4, 3.2, 4.3 · UI-22 → Task 2.2 · UI-23 → Tasks 2.2, 3.1 · UI-24 → Tasks 2.2, 3.1 · UI-25 → Tasks 2.1, 2.4, 3.3 · UI-26 → Tasks 2.2, 3.1 · UI-27 → Tasks 2.2, 3.1 · UI-28 → Tasks 2.2, 3.4
+- **UI checks:** UI-1 → Task 2.1 · UI-2 → Task 2.1 · UI-3 → Tasks 2.1, 2.3 · UI-4 → Tasks 2.1, 3.2 · UI-5 → Tasks 1.3, 3.3 · UI-6 → Task 3.1 · UI-7 → Tasks 1.3, 3.3 · UI-8 → Tasks 3.1, 3.3 · UI-9 → Tasks 2.3, 3.3 · UI-10 → Tasks 2.2, 2.3 · UI-11 → Task 1.1 · UI-12 → Tasks 2.2, 2.3 · UI-13 → Tasks 1.2, 2.4 · UI-14 → Task 2.4 · UI-15 → Task 3.2 · UI-16 → Tasks 1.3, 3.2 · UI-17 → Task 3.3 · UI-18 → Task 3.4 · UI-19 → Task 3.3 · UI-20 → Tasks 1.3, 3.5 · UI-21 → Tasks 2.4, 3.2, 4.3, 4.5 · UI-22 → Task 2.2 · UI-23 → Tasks 2.2, 3.1 · UI-24 → Tasks 2.2, 3.1 · UI-25 → Tasks 2.1, 2.4, 3.3 · UI-26 → Tasks 2.2, 3.1 · UI-27 → Tasks 2.2, 3.1 · UI-28 → Tasks 2.2, 3.4
 - **Global constraints:**
   - No new dependency, no framework, no build step. New JS files use the existing IIFE pattern `(function (root) { "use strict"; … root.Name = Name; })(typeof window !== "undefined" ? window : this);` and export only the names listed in each task's Interfaces (they were checked: none exists in `app.js`, `src/`, `tests/`).
   - Keep the CSP in `index.html:6` unchanged: no inline `<script>`, no `on*=` attribute, no `style=` in new markup. Every user string goes through `escapeHtml` in templates, or `textContent` in the DOM.
@@ -20,6 +20,7 @@
   - New Vietnamese copy is exactly as written in spec §4 and §7. Use "Xóa" and "Hủy" (never "Xoá" or "Huỷ"), and no emoji.
   - Do not use `Intl`, `toLocaleDateString` or `structuredClone` in code that the tests load, because the `jsc` shell lacks ICU (`src/utils/vi_format.js:3`).
   - The only existing assertion whose expected value may change is the tab count in `tests/unit/ui/test_static_assets.js:292` (3 → 4, required by UI-1 and spec A11). The only other allowed edits to existing tests are additions that make them stricter, and only these three: `"src/styles/dates.css"` is appended to `NEW_CSS` (`test_static_assets.js:7-8`, Task 2.2); `src/ui/date_templates.js` is appended to the source list of the emoji-in-button test (`:362-370`, Task 2.2); and `calendar`, `star`, `shuffle`, `x-circle`, `coin` are appended to `REQUIRED_ICONS` (`tests/unit/ui/test_icons.js:3-5`, Task 2.1), which the existing test at `test_icons.js:7` iterates. No existing assertion is removed, weakened or skipped. Everything else is a new test.
+  - Revision 5 exception (T6-BUG-02, Task 4.5), the only one: the two assertions at `tests/unit/services/test_sync_policy.js:68-69` change their expected value from `true` to `false`. They are not baseline tests: Task 4.1 wrote them in this job (`git diff` shows them as added lines), and they lock in the Task 4.1 rule that caused BUG-02. No other line of a test written in this job changes, and no baseline test changes.
   - Every milestone ends with the test command at exit 0 and a cache-version bump (`sh scripts/bump_version.sh`). Do not commit, push or deploy.
 - **Review focus:**
   1. Backend compatibility and privacy: a guest GET returns exactly the old keys; `Dates` is created only on the first date write; existing sheets are untouched; neither the passcode nor unknown fields are written to the sheet; formula injection is blocked in readable cells; tombstones block resurrection.
@@ -27,6 +28,7 @@
   3. Local-date correctness: `todayIso` comes from `formatLocalDate`, buckets use string compares of `YYYY-MM-DD`, a 23:30 plan stays on its day, and the home card uses a 24 h window.
   4. Data safety: seed ids are stable and seed objects are never mutated; unreadable localStorage is backed up before it is overwritten; deletes use the undo window, and Hoàn tác cancels the scheduled commit before it restores (R-PR-09); done/cancel can be undone.
   5. Guest gating: no Hẹn hò content or plan title in the DOM for guests. Every user string is escaped, including `aria-label`, `<option>` and toast text.
+  6. Revision 5 (BUG-02): no pull removes a queued date plan or idea upsert (only its send reply does); date deletes are still confirmed by pulled tombstones; Moments, Places and Period confirmation is unchanged.
 
 > Coder: execute tasks in order, tick each checkbox when its Verify passes, log any deviation in §Deviations. **Browser check** blocks are not steps: never tick or edit them; report them in your handoff note per BC rule 8. Line numbers were checked on 2026-12-02 against HEAD `3a70328`; they shift after edits, so always locate code by the symbol or selector named next to the range.
 
@@ -81,8 +83,8 @@
 | R3 random idea | 1.2, 2.4 |
 | R4 date plans, sorting, status, local dates | 1.3, 3.2, 3.3 |
 | R5 done → Moment | 1.3, 3.4 |
-| R6 offline, local-first, outbox | 1.4, 2.4, 3.2, 4.1, 4.3 |
-| R7 sync, backward compatible, redeploy note | 4.1, 4.2, 4.3, 4.4 |
+| R6 offline, local-first, outbox | 1.4, 2.4, 3.2, 4.1, 4.3, 4.5 |
+| R7 sync, backward compatible, redeploy note | 4.1, 4.2, 4.3, 4.4, 4.5 |
 | R8 existing tests and data untouched | last step of every milestone |
 | R9 tokens, Kẹo Bông, CSP, escaping | 2.1, 2.2, 3.1 |
 | R10 precache and version bump | 1.4, 2.4, 3.5, 4.4 |
@@ -119,7 +121,7 @@
 | `index.html` | Modify (1.4, 2.1–2.4, 3.2–3.5) | scripts and CSS, 4th tab, `#view-dates`, 5 dialogs, home-card slot |
 | `app.js` | Modify (2.1, 2.3, 3.2–3.4, 4.3) | view wiring, guest gating, place-menu entry, Moment prefill/onSaved, sync integration |
 | `sw.js` | Modify (1.4, 2.2, 2.3) | precache new files (version through the bump script) |
-| `src/services/sync_policy.js` | Modify (4.1) | outbox keys, server confirmation, `isDatesOutboxKey` |
+| `src/services/sync_policy.js` | Modify (4.1, 4.5) | outbox keys, server confirmation, `isDatesOutboxKey` |
 | `src/services/sync_engine.js` | Modify (4.1) | optional `canSend` gate |
 | `google-apps-script.js` | Modify (4.2) | `Dates` sheet, 4 POST handlers, additive authenticated GET keys |
 | `README.md` | Modify (4.4) | feature, sheet, manual redeploy |
@@ -128,7 +130,7 @@
 | `tests/unit/adapters/test_dates_store.js` | Create (new folder) | store tests |
 | `tests/unit/ui/test_date_templates.js`, `test_dates_controller.js` | Create | template and controller tests |
 | `tests/unit/backend/test_apps_script_dates.js` | Create (4.2) | backend tests reusing `createGasHarness` (`tests/unit/backend/test_apps_script.js:3-77`) |
-| `tests/unit/ui/test_static_assets.js`, `test_icons.js`, `test_route.js`, `tests/unit/utils/test_vi_format.js`, `tests/unit/services/test_sync_policy.js`, `test_sync_engine.js`, `tests/unit/app/test_journey_app.js` | Modify | append tests (tab count 3 → 4 is the only changed assertion) |
+| `tests/unit/ui/test_static_assets.js`, `test_icons.js`, `test_route.js`, `tests/unit/utils/test_vi_format.js`, `tests/unit/services/test_sync_policy.js`, `test_sync_engine.js`, `tests/unit/app/test_journey_app.js` | Modify | append tests (tab count 3 → 4 is the only changed baseline assertion; Task 4.5 also changes the two M4 assertions at `test_sync_policy.js:68-69`, see Global constraints) |
 
 ---
 
@@ -849,7 +851,7 @@ Ends with: plans can be created (FAB, idea card, pick sheet, Place menu), listed
 ## Milestone 4: Sync of plans and ideas between the two phones
 Difficulty: hard
 
-Ends with: with a redeployed backend, plans, own ideas and seed favourite/hidden states sync with upsert by id and tombstone deletes. Without a redeploy, everything keeps working locally, stays queued and shows "Chưa đồng bộ", and Moments/Places/Period sync is unaffected. The README and the report state that a manual redeploy is required.
+Ends with: with a redeployed backend, plans, own ideas and seed favourite/hidden states sync with upsert by id and tombstone deletes. Without a redeploy, everything keeps working locally, stays queued and shows "Chưa đồng bộ", and Moments/Places/Period sync is unaffected. The README and the report state that a manual redeploy is required. A queued plan or idea edit leaves the outbox only when the send of that exact entry is answered; a pull never removes it (Task 4.5, BUG-02).
 
 ### Task 4.1: Client sync policy, engine gate, payload builders (covers R6, R7 client)
 
@@ -861,18 +863,18 @@ Ends with: with a redeployed backend, plans, own ideas and seed favourite/hidden
 
 **Interfaces**
 - `KEY_PREFIX_BY_TYPE` += `date_plan: "date_plan", delete_date_plan: "date_plan", date_idea: "date_idea", delete_date_idea: "date_idea"`, so `outboxKey` → `date_plan:<id>` / `date_idea:<id>`.
-- `isConfirmedByServer` += `delete_date_plan` → `(deleted.datePlans || []).map(String)` includes the id, using the function's existing `const deleted = pulled.deleted || {};` (`sync_policy.js:61`), never `pulled.deleted.datePlans` directly; `delete_date_idea` → `(deleted.dateIdeas || [])`; `date_plan` → `idList(pulled.datePlans)` includes the id; `date_idea` → `idList(pulled.dateIdeas)`. Missing keys → `false`.
+- `isConfirmedByServer` += `delete_date_plan` → `(deleted.datePlans || []).map(String)` includes the id, using the function's existing `const deleted = pulled.deleted || {};` (`sync_policy.js:61`), never `pulled.deleted.datePlans` directly; `delete_date_idea` → `(deleted.dateIdeas || [])`; `date_plan` and `date_idea` → always `false`: a pull never confirms a date upsert, only its send reply does (Revision 5, BUG-02; the Revision 4 rule "`date_plan` → `idList(pulled.datePlans)` includes the id; `date_idea` → `idList(pulled.dateIdeas)`" caused it). Task 4.5 makes and tests this change; until Task 4.5 is ticked, the code still has the Revision 4 rule. Missing keys → `false`.
 - `isDatesOutboxKey(key) -> boolean` (`key` starts with `date_plan:` or `date_idea:`).
 - `new SyncEngine({…, canSend?: (entry) => boolean})`: the default is `() => true`. `flush` sends only due entries for which `canSend(entry)` is true; the others stay queued and untouched (no attempt, no backoff change).
 - `datePlanPayload(plan) -> {type: "date_plan", id, title, date, time, placeId, placeName, checklist: [{text, done}], budget, notes, status, ideaId, ideaTitle, memoryId, createdAt}` (a whitelist; never `syncState` or `updatedAt`).
 - `dateIdeaPayload(record) -> own: {type: "date_idea", id, source: "own", title, category, budget, note, placeId, favorite, hidden: false, createdAt} | seed: {type: "date_idea", id, source: "seed", favorite, hidden}`.
 
 **Steps**
-- [ ] Write the tests:
+- [x] Write the tests:
   - `outboxKey` for the 4 types; `isConfirmedByServer` for the 4 types, with and without the keys (including a pulled object with no `deleted` key → `false`, no throw); `isDatesOutboxKey`.
   - SyncEngine: with `canSend: (e) => !e.key.startsWith("date_plan:")`, a flush sends `memory:m1` and keeps `date_plan:p1` with `attempts === 0`; without `canSend` everything is sent (the existing tests stay unchanged).
   - Payloads: no `syncState`/`updatedAt`/`passcode` keys even when the input has them; checklist `done` is strictly boolean.
-- [ ] TEST → expect FAIL; implement; TEST → `0 failed`.
+- [x] TEST → expect FAIL; implement; TEST → `0 failed`.
 
 **Done when:** TEST passes, and every pre-existing sync test passes unchanged.
 
@@ -904,7 +906,7 @@ Ends with: with a redeployed backend, plans, own ideas and seed favourite/hidden
 - `doGet`: only inside `if (isAuth)` add `out.datePlans = []; out.dateIdeas = []; out.deleted.datePlans = []; out.deleted.dateIdeas = []; collectDates_(ss, since, out);`. The guest response is unchanged.
 
 **Steps**
-- [ ] Write `test_apps_script_dates.js` (fake data only):
+- [x] Write `test_apps_script_dates.js` (fake data only):
   1. `date_plan` upsert twice → `g.sheets.Dates.rows.length === 2` (header + 1); the header equals the def; `Kind` is `"plan"`; an authenticated GET returns one plan with the posted fields and a numeric `updatedAt`.
   2. Lazy creation: after posting a memory, a place, a period and a task, and after GETs with and without the passcode, `g.sheets.Dates === undefined`.
   3. A guest GET's `Object.keys(out)` is exactly `["serverTime", "isAuth", "since", "memories", "places", "period", "tasks", "deleted"]` and `Object.keys(out.deleted)` is exactly `["memories", "places"]`. An authenticated GET has the same keys plus `datePlans` and `dateIdeas`, and `deleted` plus `datePlans` and `dateIdeas`.
@@ -916,7 +918,7 @@ Ends with: with a redeployed backend, plans, own ideas and seed favourite/hidden
   9. Busy lock → `retryable: true` and no `Dates` sheet.
   10. A `Dates` row with corrupt `DataJson` pushed straight into `g.sheets.Dates.rows` is skipped without an error.
   11. Existing sheets are unchanged: after one write each, the header rows of `Memories`, `Places`, `Period` and `Tasks` equal the arrays at `google-apps-script.js:26-29`, copied into the test.
-- [ ] TEST → expect FAIL; implement; TEST → `0 failed` (every test in `tests/unit/backend/test_apps_script.js` passes unchanged).
+- [x] TEST → expect FAIL; implement; TEST → `0 failed` (every test in `tests/unit/backend/test_apps_script.js` passes unchanged).
 
 **Done when:** TEST passes, and `git diff --stat -- tests/unit/backend/test_apps_script.js` shows no change.
 
@@ -971,14 +973,14 @@ Ends with: with a redeployed backend, plans, own ideas and seed favourite/hidden
     ```
 
 **Steps**
-- [ ] Write the controller tests:
+- [x] Write the controller tests:
   - `queueRecord("plan", plan)` calls the stub `app.sendToBackend` with `datePlanPayload(plan)`; `queueDelete("idea", "idea-1")` sends the delete payload.
   - `mergePulled` applies a server upsert, keeps a pending local plan (its id is in the stub `pendingIdsFor`), removes a tombstoned plan, and does not resurrect a locally tombstoned id.
   - PR-03: after `removePlanLocally("plan-9")` (the undo window is still open), `mergePulled` with a server upsert of `plan-9` does not bring it back; the same holds for an own idea after `removeIdeaLocally`.
   - PR-06: `mergePulled({isAuth: true, since: 5, datePlans: [plan], dateIdeas: []})`, with no `deleted` key at all, does not throw and applies the upsert; `unsyncedPayloads` on the same object (with `since: 0`) does not throw.
   - `markSynced` clears `syncState`.
   - `orphanPendingPayloads` skips queued keys.
-- [ ] Write the app tests (in `test_journey_app.js`, using `Object.create(JourneyAppClass.prototype)` with stubs, as at `:102-116`):
+- [x] Write the app tests (in `test_journey_app.js`, using `Object.create(JourneyAppClass.prototype)` with stubs, as at `:102-116`):
   - Missing keys → `datesBackendReady` stays `false` and `dates.mergePulled` is not called.
   - Keys present → the flag is `true`, it is saved, `mergePulled` is called once, and `syncEngine.flush` is called once.
   - `isAuth: false` → nothing changes.
@@ -986,7 +988,7 @@ Ends with: with a redeployed backend, plans, own ideas and seed favourite/hidden
   - `restoreQueuedState` with a stub controller returning one orphan payload calls `syncEngine.enqueue` and never `sendToBackend`.
   - Order (PR-01): with one pending orphan memory as well, and a shared call log (the stub `syncEngine.enqueue` pushes `"date:" + key`, and a stub `queueMemory` pushes `"memory"` and resolves), the log is `["date:date_plan:plan-1", "memory"]`.
   - The `canSend` closure: a stub engine created through `initSync` is hard to reach, so add a static check that the `initSync` slice of `appSource` contains `canSend:` and `isDatesOutboxKey`.
-- [ ] TEST → expect FAIL; implement; TEST → `0 failed`.
+- [x] TEST → expect FAIL; implement; TEST → `0 failed`.
 
 **Browser check** (couple, `apiUrl` empty as usual; not a step, never ticked; BC rule 8):
 - Precondition (PR-01): right after the first load, before step 4, the after-load check (BC rule 5b) is `true`, that is, `journeyApp.memories.concat(journeyApp.places).filter((x) => x.syncState === "pending").length === 0`. If it is not, follow rule 5b before going on. Do not start this BC on a profile that fails it. On such a profile `initSync` never finishes, `sendToBackend` hangs, and the queue checks below fail for reasons unrelated to this task.
@@ -1006,7 +1008,7 @@ Ends with: with a redeployed backend, plans, own ideas and seed favourite/hidden
 - Modify (via script): `index.html`, `sw.js`
 
 **Steps**
-- [ ] README:
+- [x] README:
   - Features: "Hẹn hò (couple-only): ý tưởng hẹn hò, bốc ngẫu nhiên, lên kế hoạch, Sắp tới/Đã qua, xong → lưu khoảnh khắc, thẻ buổi hẹn sắp tới".
   - Architecture: the new files.
   - Deploy: step 6 lists `Dates` among the auto-created sheets. A new paragraph says: **after updating to this version, the owner must paste the new `google-apps-script.js` and redeploy manually (Deploy → Manage deployments → Edit → New version, keeping the same URL)**. Until then, plans and ideas stay on each phone with "Chưa đồng bộ", while Moments, Places and Bé keep syncing. Check that the spreadsheet has no unrelated sheet named `Dates` before redeploying. One more line gives the rollback (review PR-07): **to roll back, redeploy the previous Apps Script version (Deploy → Manage deployments → Edit → pick the previous version). The old script ignores the leftover `Dates` sheet. Plans and ideas stay on each phone, marked "Chưa đồng bộ", until the new version is deployed again.** Planner's basis for this line:
@@ -1014,9 +1016,9 @@ Ends with: with a redeployed backend, plans, own ideas and seed favourite/hidden
   - An entry sent in the short gap before that GET gets `ignored` (`google-apps-script.js:281`). The engine then drops only the queue entry (`sync_engine.js:93-96`). The local record keeps `syncState: "pending"`, and `restoreQueuedState` queues it again on the next load (D10).
   - Write the README line in plain words. Do not promise "queued".
   - Security notes: plans and ideas need the passcode, like period data.
-- [ ] Run `sh scripts/bump_version.sh 7.5`.
-- [ ] TEST → `0 failed`, with the passed count well above the baseline 212.
-- [ ] Guard checks (each prints the expected value):
+- [x] Run `sh scripts/bump_version.sh 7.5`.
+- [x] TEST → `0 failed`, with the passed count well above the baseline 212.
+- [x] Guard checks (each prints the expected value):
   - `grep -c 'apiUrl: "https://script.google.com/macros/s/AKfycbxDI9aaD94CTOU8rYk-NRc8Hb3Uajv24LgnPdrTrLXGZGsR7sykPBBUwC7ttesFfxl3PA/exec"' app.js` → `1`
   - `grep -c "script-src 'self';" index.html` → `1`
   - `grep -c 'memories: { name: "Memories", header: \["ID", "Title", "Date", "Location", "ImageUrl", "Story", "CreatedAt", "UpdatedAt", "Deleted", "PlaceId"\] }' google-apps-script.js` → `1`
@@ -1031,6 +1033,67 @@ Ends with: with a redeployed backend, plans, own ideas and seed favourite/hidden
 
 **Done when:** TEST passes, the guard checks print the expected values, and the README contains the redeploy paragraph and the rollback line (`grep -c "roll back" README.md` → at least `1`). The Browser check is reported per BC rule 8. The coder's handoff note says in plain words that **a manual redeploy of the Apps Script is required for sync**, and that it was not done (no deploy is allowed).
 
+### Task 4.5: A pull never confirms a queued date upsert (covers BUG-02, BUG-L1; R6, R7, UI-21 pending mark)
+
+Revision 5, triage `docs/reports/2026-12-01-triage-dating-app-m4-t6.md` (BUG-02, `replan`). Execute it after Task 4.4; its last step re-runs the Task 4.4 final checks. Line numbers below were checked on 2026-12-02 against the working tree (HEAD `6fc2424` plus the uncommitted Milestone 4 changes).
+
+**Files**
+- Modify: `src/services/sync_policy.js:61-78` (`isConfirmedByServer`: the doc comment at `:61` and the two date-upsert lines at `:75-76`)
+- Test, change two lines: `tests/unit/services/test_sync_policy.js:68-69`, inside the M4 test "isConfirmedByServer: date plans and ideas, with and without the keys (M4)" (`:64-79`). This is the Revision 5 exception in Global constraints.
+- Test, append: `tests/unit/services/test_sync_policy.js`, `tests/unit/services/test_sync_engine.js`, `tests/unit/ui/test_dates_controller.js`, `tests/unit/app/test_journey_app.js`
+- Not changed: `src/services/sync_engine.js` (`reconcile`, `:141-150`, keeps calling `isConfirmedByServer`), `app.js` (the `reconcile` call at `:3324` stays before `applyDatesData` at `:3329`), `src/ui/dates_controller.js`, `src/services/sync_merge.js`, the payload builders, `google-apps-script.js`, `README.md`, `index.html`, `sw.js` (no version bump, see Decision log T6-BUG-02).
+
+**Interfaces**
+- `isConfirmedByServer(entry, pulled)`: for a `date_plan` or `date_idea` payload it returns `false`, whatever `pulled` holds. Replace `sync_policy.js:75-76` with exactly:
+  ```js
+  // BUG-02: a pulled row may be older than the queued write (the date payload has no version), so only a send reply confirms a date upsert.
+  if (p.type === "date_plan" || p.type === "date_idea") return false;
+  ```
+  - The doc comment at `:61` becomes: "True when the pulled data proves the queued write is stored on the server. A date plan or idea upsert is never confirmed by a pull, only by its send reply (BUG-02)."
+  - Every other branch stays as it is. `delete_date_plan` / `delete_date_idea` are still confirmed by the pulled tombstones (`:73-74`); a tombstone is final, because the backend answers any later upsert of that id with `deleted: true` (`google-apps-script.js:339`). Memory, place and period confirmation does not change (Decision log T6-BUG-02).
+- Resulting behaviour, with no other code change: a queued `date_plan:<id>` / `date_idea:<id>` upsert leaves the outbox only in `SyncEngine.attempt`, on a `success` or `ignored` reply for that exact entry (`sync_engine.js:116-126`). While it is queued, `pendingIdsFor` lists its id (`app.js:3290-3293`), so `mergePulled` keeps the local copy and its `syncState: "pending"` (`applyDelta` skips pending ids, `sync_merge.js:52`), and the card keeps "Chưa đồng bộ" (spec §7 "Sync fails": "badge stays; … nothing removed").
+
+**Steps**
+- [x] In `tests/unit/services/test_sync_policy.js`, replace exactly lines 68-69 (`assertTrue(isConfirmedByServer(e({ type: "date_plan", id: "plan-1" }), pulled));` and the same line for `date_idea` / `idea-1`) with:
+  ```js
+  assertEqual(isConfirmedByServer(e({ type: "date_plan", id: "plan-1" }), pulled), false, "BUG-02 date_plan");
+  assertEqual(isConfirmedByServer(e({ type: "date_idea", id: "idea-1" }), pulled), false, "BUG-02 date_idea");
+  ```
+  No other existing line in any test file changes.
+- [x] Append five tests. Top-level names must be unique across the test files (Conventions › Register files); use the prefixes `B02_` (policy and engine), `dcB02` (controller) and `jaB02` (app).
+  1. `test_sync_policy.js`, "isConfirmedByServer: BUG-02 a pull never confirms a date upsert; date deletes, Moments and Places are unchanged". With `pulled = { datePlans: [{ id: "plan-1", updatedAt: 99999999999999 }], dateIdeas: [{ id: "seed-001", source: "seed", favorite: true, hidden: false, updatedAt: 99999999999999 }], deleted: { datePlans: ["plan-2"], dateIdeas: ["idea-2"] }, memories: [{ id: "m1" }], places: [{ id: "p1" }] }`: `false` for `{ type: "date_plan", id: "plan-1" }`, for `{ type: "date_plan", id: "plan-1", updatedAt: 1 }` (no version comparison) and for `{ type: "date_idea", id: "seed-001" }`; `true` for `delete_date_plan` `plan-2`, `delete_date_idea` `idea-2`, `memory` `m1` and `place` `p1`.
+  2. `test_sync_engine.js`, "SyncEngine: BUG-02 reconcile keeps queued date upserts the pull holds and removes a date delete the pull confirms". Use the existing `makeEngine` (`test_sync_engine.js:3-11`) with a send that throws. Enqueue, in this order, `date_plan:p1` `{ type: "date_plan", id: "p1" }`, `date_idea:i1` `{ type: "date_idea", id: "i1" }`, `date_plan:p2` `{ type: "delete_date_plan", id: "p2" }` and `memory:m1` `{ type: "memory", id: "m1" }`. Then `await h.engine.reconcile({ datePlans: [{ id: "p1" }], dateIdeas: [{ id: "i1" }], memories: [{ id: "m1" }], deleted: { datePlans: ["p2"], dateIdeas: [] } })` returns `["date_plan:p2", "memory:m1"]`; `h.engine.keys()` is `["date_plan:p1", "date_idea:i1"]`, and both entries keep `attempts === 0` and `nextAttemptAt === 0`.
+  3. `test_dates_controller.js`, "DatesController: BUG-02 an edit waiting in backoff survives a pull that holds the older server copy" (report scenario B).
+     - Rig (a top-level helper, e.g. `dcB02Rig()`, shared by tests 3 and 4): a real `SyncEngine` on `createMemoryOutboxStore()` with `now: () => clock.t` (`clock = { t: 0 }`) and a `send` that records every payload and, by a `mode` variable, resolves `{ status: "success" }` (`"ok"`), rejects with `new TypeError("offline")` (`"fail"`), or returns a promise whose resolver is pushed to `holds` (`"hold"`). `onConfirmed` calls `ctrl.markSynced(...)`, and the stub app's `sendToBackend` and `pendingIdsFor` are those of the BUG-01 test (`test_dates_controller.js:546-552`). Create a plan with `dcPlanFields({ checklist: [{ text: "Đệm", done: false }, { text: "Nước", done: false }] })` in mode `"ok"`, wait with `dcSettle(() => !("syncState" in ctrl.plans[0]))` (the keys are empty before the first `enqueue` lands, so they are not a safe wait condition), then `await engine.flush()`, and assert the plan has no `syncState` and `engine.keys()` is `[]`. The server copy is `v1 = Object.assign({}, ctrl.plans[0], { updatedAt: 9000 })`, and `data = { isAuth: true, since: 5, datePlans: [v1], dateIdeas: [], deleted: { datePlans: [], dateIdeas: [] } }`.
+     - Mode `"fail"`, `ctrl.toggleChecklist(plan.id, 1)`, then `dcSettle` until the entry `date_plan:<id>` has `attempts === 1`; assert its `nextAttemptAt > clock.t`.
+     - The pull, in the order of `syncFromBackend` → `applyPulledData` (`app.js:3299, 3324, 3413`): `await engine.flush()`, then `const removed = await engine.reconcile(data)`, then `ctrl.mergePulled(data)`.
+     - Assert: `removed` is `[]`; `engine.keys()` is `["date_plan:" + plan.id]`; `ctrl.plans[0].checklist.map((i) => i.done)` is `[false, true]`; `ctrl.plans[0].syncState === "pending"`; `store.loadPlans().items[0].checklist[1].done === true`.
+     - Mode `"ok"`, `clock.t = engine.getEntry("date_plan:" + plan.id).nextAttemptAt`, `await engine.flush()`. Assert the last sent payload's checklist is `[false, true]`, `engine.keys()` is `[]`, and the plan has no `syncState`.
+  4. `test_dates_controller.js`, "DatesController: BUG-02 an edit made during the GET survives the pull, and a failed send keeps it queued" (report scenario C). Same rig and synced plan.
+     - `await engine.flush()` (the pull's flush; nothing is due). Then mode `"hold"`, `ctrl.toggleChecklist(plan.id, 1)`, and `dcSettle(() => holds.length === 1)`, so the new send is in flight while the GET is out.
+     - `const removed = await engine.reconcile(data)`, then `ctrl.mergePulled(data)`. Assert: `removed` is `[]`; `engine.keys()` is `["date_plan:" + plan.id]`; the local checklist is `[false, true]` and `syncState === "pending"`.
+     - Fail the held send with `holds[0]({ status: "error", retryable: true })`, then `dcSettle` until the entry has `attempts === 1`. Assert the key is still queued and the plan is still pending.
+     - Mode `"ok"`, `clock.t = engine.getEntry("date_plan:" + plan.id).nextAttemptAt`, `await engine.flush()`. Assert the last sent checklist is `[false, true]`, `engine.keys()` is `[]`, and the plan has no `syncState`.
+  5. `test_journey_app.js`, "applyPulledData: BUG-L1 a gated date upsert whose id the server has survives the first pull after a redeploy and is sent".
+     - `const inst = jaDatesInst({ isAuthenticated: true, mergeMemories: noop, mergePlaces: noop, mergePeriod: noop })` (`test_journey_app.js:127-144`). Then replace `inst.syncEngine` with a real `SyncEngine` on `createMemoryOutboxStore()`, `now: () => 0`, a `send` that records payloads and resolves `{ status: "success" }`, and the `initSync` gate `canSend: (e) => !isDatesOutboxKey(e.key) || inst.datesBackendReady === true` (`app.js:3129`).
+     - `await inst.syncEngine.enqueue("date_plan:plan-1", { type: "date_plan", id: "plan-1", title: "Mới" })`, then `await inst.syncEngine.flush()`; assert nothing was sent (gated).
+     - `await inst.applyPulledData({ isAuth: true, since: 5, serverTime: 10000, memories: [], places: [], datePlans: [{ id: "plan-1", title: "Cũ", updatedAt: 9000 }], dateIdeas: [], deleted: { memories: [], places: [], datePlans: [], dateIdeas: [] } })`, then `await inst.syncEngine.flush()`.
+     - Assert: `inst.datesBackendReady === true`; the sent payloads, mapped to `[type, id, title]`, are `[["date_plan", "plan-1", "Mới"]]`; `inst.syncEngine.keys()` is `[]`.
+- [x] TEST → expect FAIL: the summary shows `≥ 1 failed`, and the `FAIL` lines name the M4 test at `test_sync_policy.js:64` and the five new tests. The `jsc` runner exits 0 even when tests fail (§Deviations, M3), so the summary line is the evidence.
+- [x] Implement the Interfaces change in `src/services/sync_policy.js` (the two lines and the doc comment), and nothing else in `src/` or `app.js`.
+- [x] TEST → `<n> passed, 0 failed` and `exit=0`, with `n ≥ 392` (387 on 2026-12-02 before this task, plus the five new tests).
+- [x] Re-run the Milestone 4 final checks, because Task 4.4 ran them before this change. Each must print the expected value:
+  - the four Task 4.4 guard greps (expected `1` each);
+  - `grep -c "roll back" README.md` → at least `1`;
+  - `git diff --stat -- tests/unit/backend/test_apps_script.js | wc -l` → `0`;
+  - `git diff -- tests/ | grep -cE '^-[^-]'` → `0` (no baseline test line removed or changed). This check cannot see the Revision 5 exception, because lines 68-69 are uncommitted additions; the next two greps cover it:
+  - `grep -c 'assertTrue(isConfirmedByServer(e({ type: "date_' tests/unit/services/test_sync_policy.js` → `0` (it prints `2` before this task);
+  - `grep -c 'assertTrue(isConfirmedByServer(e({ type: "delete_date_' tests/unit/services/test_sync_policy.js` → `2` (the delete assertions at `:70-71` stay as they are).
+
+No Browser check: these paths need two phones and a redeployed backend. The unit tests above use fakes in the order of `app.js`.
+
+**Done when:** TEST passes with `n ≥ 392` and `0 failed`, every check in the last step prints its expected value, and the coder's handoff note again lists two-phone sync against a redeployed backend as Not verified (manual redeploy required, not done).
+
 ---
 
 ## Final verification
@@ -1043,7 +1106,7 @@ Ends with: with a redeployed backend, plans, own ideas and seed favourite/hidden
 ## Assumptions
 - A1. No question round was run. The owner is away until 10:00 on 2/12/2026 (`docs/room/request.md:11`), and the brief and spec settle scope and style. The planner's choices are logged below as D1–D10.
 - A2. The owner's spreadsheet has no unrelated sheet named `Dates` (unknown; the README tells the owner to check before redeploying).
-- A3. Concurrent edits of the same plan on both phones: the last write to reach the server wins (same as Places). Two checklist ticks made at the same moment on two phones can lose one.
+- A3. Concurrent edits of the same plan on both phones: the last write to reach the server wins (same as Places). Two checklist ticks made at the same moment on two phones can lose one. Since Revision 5 (T6-BUG-02), a date upsert is resent until its own send is answered. So when a send reached the server but its reply was lost, the resend can overwrite a newer edit that the other phone made in between. That is the same rule.
 - A4. Ideas load synchronously (seed in code plus localStorage), so the Ý tưởng segment has no visible loading state and no idea skeleton is built. Plans show a skeleton only while the first sync of the session is pending and no plan is stored (the Places rule). The reviewer may judge that this reading of UI-9 is too narrow.
 - A5. Hidden built-in ideas in "Đã ẩn" show only the title, note, tags and "Hiện lại" (no star, no ⋯), because "Ẩn" and the star make no sense there.
 - A6. Google Sheets turns strings like `2026-12-19` and `17:30` into date values (the existing workarounds are at `google-apps-script.js:306-312, 352`). That is why plan data round-trips through `DataJson`, and the `Title`/`Date` cells are only for reading.
@@ -1108,6 +1171,29 @@ Revision 4 (2026-12-02). Source: `docs/reports/2026-12-01-triage-dating-app-m1-t
   - No question to the user: the choice changes no scope, data or cost, because the approved Revision 3 already reported browser checks as Not verified when no tool was available (old BC rule 8, old A8, old Task 1.4 Done-when). The owner is away until 10:00 on 2/12/2026 (`docs/room/request.md:11`).
   - Not changed: every task's Files and Interfaces, every checkbox Step other than the ten former BC steps, the Requirement map, the UI checks map, and Milestones 2–4 apart from their BC blocks and Done-when lines. The header changed only in `Status` (→ DRAFT) and `Revision` (→ 4).
 
+Revision 5 (2026-12-02). Source: `docs/reports/2026-12-01-triage-dating-app-m4-t6.md`, row BUG-02, decision `replan`, on `docs/reports/2026-12-01-bugs-dating-app-m4-r2.md`. Triage's words, quoted: "The plan causes this bug, so no fix inside it can close it." and "The fix is a design decision for the planner." The triage has no `fix` rows, so nothing is folded in. (The BUG-01 `fix` of the earlier triage `docs/reports/2026-12-01-triage-dating-app-m4-t5.md` is already in the code and in §Deviations. Task 4.5 does not depend on it, and its tests must keep passing.)
+- T6-BUG-02 (triage BUG-02, replan).
+  - **Chosen:** the triage's option (a), "a pull never confirms a date upsert, only a send reply does." In Task 4.1 Interfaces, the clause "`date_plan` → `idList(pulled.datePlans)` includes the id; `date_idea` → `idList(pulled.dateIdeas)`" is replaced by "`date_plan` and `date_idea` → always `false`". The new Task 4.5 makes the change (`src/services/sync_policy.js:75-76`) and adds the tests.
+  - **Why (a):**
+    - It closes both repro paths of the report: (B) an entry in backoff, and (C) an edit made during the GET. It also closes BUG-L1, a gated entry dropped by the first pull after a redeploy. After the change, no pull can remove a queued upsert, whatever the order of `reconcile` (`app.js:3324`) and `applyDatesData` (`app.js:3329`). So `app.js` does not change.
+    - A resend is harmless. The backend upserts by id (`handleDateRecord_`, `google-apps-script.js:334-346`), and it answers an upsert onto a tombstone with `deleted: true` (`:339`). A date payload is a small JSON object with no photo (`datePlanPayload`, `src/services/date_plans.js:244-253`).
+    - It changes two lines of code, with no change to the payload, the backend, a stored shape or `app.js`.
+    - Its cost: when a send reached the server but its reply was lost, the entry is sent once more instead of being removed by the next pull. The resulting trade-off is recorded in A3.
+  - **Why not (b)** (confirm only when the pulled row is at least as new): it needs a version in the payload. Task 4.1 keeps `updatedAt` out of the payload (Task 4.1 Interfaces, `datePlanPayload`: "never `syncState` or `updatedAt`"), a Task 4.1 test asserts that, and the backend sets `UpdatedAt` from its own clock (Task 4.2). So a client version would either be compared across two clocks, or need a new field in the backend sanitizers. A GET-start mark alone does not cover case B, where the entry was queued before the GET started.
+  - **Why not (c)** (confirm only entries sent and not replaced since the GET started): in case B the entry was sent (and failed) before the GET, and was not replaced since. So (c) would still confirm it by id and drop it, unless "sent" meant "answered with success", which is (a).
+  - **Deletes keep the tombstone confirmation.** A tombstone is final (Task 4.2 test 4: "a later upsert returns `deleted: true` and stays deleted"), so a pulled tombstone proves the delete for good.
+  - **Moments/Places** (triage: "The planner decides whether the same id-only pattern for Moments/Places (`sync_policy.js:71-72`, existing before M4) is in scope"): not in scope for this job, for the three reasons below; the fourth bullet is the risk this leaves open.
+    - The job is Roadmap item 1, and R8 keeps existing features and tests as they are.
+    - The same change for them would flip baseline assertions (`tests/unit/services/test_sync_policy.js:41-42`, and `tests/unit/services/test_sync_engine.js:73-79`, which expects `reconcile` to remove `memory:m1`). The Global constraint on existing tests forbids that.
+    - The pattern predates this job: the memory and place lines are the same at `3a70328`.
+    - It is a pre-existing data-loss risk: an edit of a Moment or Place made while its earlier send is in backoff, or during a GET, can be dropped the same way. The owner can open a separate job for it. Task 4.5 test 1 asserts that their behaviour is unchanged.
+  - **Test exception.** Lines `tests/unit/services/test_sync_policy.js:68-69` change from `assertTrue(…)` to `assertEqual(…, false, …)`. The triage noted that the append-only rule "forbids changing that test", and also: "Each option changes the Task 4.1 Interfaces and its test list." Those two lines were written in this job by Task 4.1 (they are uncommitted additions, not baseline tests), and they encode the rule that caused the bug. Keeping them would mean keeping that rule, or adding a second confirmation function and leaving `isConfirmedByServer` with a wrong doc and dead branches. The planner prefers to correct the interface openly. The Global constraints now name this as the only exception. Task 4.5 adds greps for it, because `git diff -- tests/ | grep -cE '^-[^-]'` cannot see a change to uncommitted lines.
+  - **Unticked: nothing in Tasks 4.1–4.4.** Their recorded work stays valid (outbox keys, delete confirmation, the `canSend` gate, payloads, backend, integration, README, version 7.5), except the two `isConfirmedByServer` lines and the two test lines. Task 4.5 changes those under its own unticked steps. Unticking the compound Task 4.1 steps would ask the coder to redo work that does not change. Task 4.1's Interfaces say that the code keeps the Revision 4 rule until Task 4.5 is ticked. Task 4.5's last step re-runs the Task 4.4 final checks, so Milestone 4 ends with the fix verified.
+  - **No version bump.** Version 7.5 has not been released: Milestone 4 is uncommitted, and nothing is deployed. `sw.js` serves same-origin files stale-while-revalidate (`sw.js:83-91`: it returns the cached copy and stores the network copy). So a browser that loaded the working tree gets the new `sync_policy.js` on its next load.
+  - **Not covered:** BUG-L3 (Low, a pull between a local edit and its `enqueue`) is not part of this triage, so the plan leaves it as it is.
+  - **Also changed for this decision:** the header (`Status` → DRAFT, `Revision` → 5); UI checks (UI-21 += 4.5); Global constraints (the exception); Review focus item 6; the Requirement map (R6, R7 += 4.5); the File map (`sync_policy.js` row, test row); the Milestone 4 "Ends with" line; Task 4.1 Interfaces; A3. Milestones 1–3 are unchanged.
+  - **No question to the user:** the triage gave the choice to the planner, and the choice changes no scope, stored data or cost.
+
 ## Deviations (filled by coder)
 - M1: none to the code design. Process note: for Tasks 1.2, 1.3 (plans) and 1.4 the failing-test run was done after the implementation, by temporarily moving the new source file away (the runner then stops at load; for `vi_format.js` it showed `256 passed, 2 failed`).
 - M1: the Task 1.4 BC step is not ticked: no `preview_*` tool was available (BC rule 8).
@@ -1115,3 +1201,8 @@ Revision 4 (2026-12-02). Source: `docs/reports/2026-12-01-triage-dating-app-m1-t
 - M3, Task 3.4: `finishDone` passes `app.celebrate` a rect snapshot of the card (`{ getBoundingClientRect: () => rect }`) taken before `completePlan`, instead of the card element itself. The card leaves the Sắp tới list on re-render, and a detached element gives a 0,0 rect, so the heart burst would start in the top-left corner. Same intent as the plan ("find the card element first").
 - M3, Task 3.2: `#date-modal` and the `#idea-pick-plan-btn` button were already in `index.html` when this run started (left by an earlier partial run, with their steps unticked); they match the plan's ids and markup, so they were kept.
 - M3: the Browser check blocks of Tasks 3.2-3.5 were not run: no `preview_*` tool was available (BC rule 8). They are not ticked and not edited.
+- M4, Task 4.3: `queueRecord` / `queueDelete` resolve at once when `app.sendToBackend` is not a function. The existing controller tests build their stub app with `dcApp()`, which has no `sendToBackend`, and many of them do not override `queueRecord`; existing tests may not be edited, so the guard keeps them passing unchanged. In the real app `sendToBackend` always exists, so the plan's behaviour is unchanged there.
+- M4, Task 4.3: the offline save toast ("Đã lưu trên máy, sẽ đồng bộ khi có mạng.") was already in `src/ui/dates_controller.js` from M2/M3 (`TOAST_OFFLINE`, used in `submitIdeaForm` and `afterPlanSaved`), so no change was needed for it.
+- M4, Task 4.3: `mergePulled` assigns a list only when its save succeeded, and also calls `refreshDetail()` (as `commitPlans` does) so an open plan detail shows the server change. Small helpers `rememberDeletedIds` and `deltaOptions` were added to keep the methods short.
+- M4: the Browser check blocks of Tasks 4.3 and 4.4 were not run: no `preview_*` or other browser tool was available (BC rule 8). They are not ticked and not edited.
+- M4, BUG-01 fix (triage `docs/reports/2026-12-01-triage-dating-app-m4-t5.md`): `flush()` is no longer declared `async` but still returns a `Promise<void>` (the running pass's promise, shared by concurrent callers); the pass loop moved into two new private helpers, `runPasses` and `flushPass`, and the constructor sets `flushPromise`/`flushAgain`. Test (a) is split in two: one where `flush()` is called again after the v2 enqueue (the extra pass sends and confirms v2), and one with no second `flush()` (v2 stays queued, payload v2, no `onConfirmed`).

@@ -26,7 +26,8 @@ var SHEET_DEFS = {
   memories: { name: "Memories", header: ["ID", "Title", "Date", "Location", "ImageUrl", "Story", "CreatedAt", "UpdatedAt", "Deleted", "PlaceId"] },
   places:   { name: "Places",   header: ["ID", "Name", "MapUrl", "TiktokUrl", "Lat", "Lng", "Notes", "Visited", "CreatedAt", "UpdatedAt", "Deleted"] },
   period:   { name: "Period",   header: ["ID", "StartDate", "CycleLength", "DurationDays", "HistoryJson", "UpdatedAt"] },
-  tasks:    { name: "Tasks",    header: ["ID", "Title", "Category", "TargetDate", "Notes", "Completed", "CreatedAt"] }
+  tasks:    { name: "Tasks",    header: ["ID", "Title", "Category", "TargetDate", "Notes", "Completed", "CreatedAt"] },
+  dates:    { name: "Dates",    header: ["ID", "Kind", "Title", "Date", "DataJson", "CreatedAt", "UpdatedAt", "Deleted"] }
 };
 
 // ---------------------------------------------------------------------------
@@ -261,6 +262,98 @@ function handleTask_(ss, data) {
   return { status: "success", id: id };
 }
 
+// ---------------------------------------------------------------------------
+// Hẹn hò: kế hoạch và ý tưởng (sheet Dates, tạo khi ghi lần đầu)
+// DataJson là bản ghi đã lọc và là cột duy nhất app đọc lại; Title/Date chỉ để người xem sheet.
+// ---------------------------------------------------------------------------
+var DATES_WIDTH = 8;
+var PLAN_STATUSES_ = ["planned", "done", "cancelled"];
+var PLAN_CLAMP_ = { title: 80, placeName: 120, budget: 60, notes: 500, ideaTitle: 80, id: 64, checklistItems: 10, checklistText: 60 };
+var IDEA_CLAMP_ = { title: 80, category: 20, budget: 20, note: 200, id: 64 };
+var DATE_PATTERN_ = /^\d{4}-\d{2}-\d{2}$/;
+var TIME_PATTERN_ = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+function clip_(value, max) {
+  return String(value == null ? "" : value).slice(0, max);
+}
+
+/** Chặn công thức (formula injection) trong ô người đọc được. */
+function sheetText_(value) {
+  var text = String(value == null ? "" : value);
+  return /^[=+\-@]/.test(text) ? "'" + text : text;
+}
+
+function sanitizeChecklist_(list) {
+  if (!Array.isArray(list)) return [];
+  var out = [];
+  for (var i = 0; i < list.length && out.length < PLAN_CLAMP_.checklistItems; i++) {
+    var item = list[i] || {};
+    var text = clip_(item.text, PLAN_CLAMP_.checklistText);
+    if (text !== "") out.push({ text: text, done: item.done === true });
+  }
+  return out;
+}
+
+function sanitizePlan_(data) {
+  var date = String(data.date == null ? "" : data.date);
+  var time = String(data.time == null ? "" : data.time);
+  return {
+    title: clip_(data.title, PLAN_CLAMP_.title),
+    date: DATE_PATTERN_.test(date) ? date : "",
+    time: TIME_PATTERN_.test(time) ? time : "",
+    placeId: clip_(data.placeId, PLAN_CLAMP_.id),
+    placeName: clip_(data.placeName, PLAN_CLAMP_.placeName),
+    checklist: sanitizeChecklist_(data.checklist),
+    budget: clip_(data.budget, PLAN_CLAMP_.budget),
+    notes: clip_(data.notes, PLAN_CLAMP_.notes),
+    status: PLAN_STATUSES_.indexOf(data.status) !== -1 ? data.status : "planned",
+    ideaId: clip_(data.ideaId, PLAN_CLAMP_.id),
+    ideaTitle: clip_(data.ideaTitle, PLAN_CLAMP_.ideaTitle),
+    memoryId: clip_(data.memoryId, PLAN_CLAMP_.id),
+    createdAt: Number(data.createdAt) || 0
+  };
+}
+
+function sanitizeIdea_(data) {
+  if (data.source === "seed") {
+    return { source: "seed", favorite: data.favorite === true, hidden: data.hidden === true };
+  }
+  return {
+    source: "own",
+    title: clip_(data.title, IDEA_CLAMP_.title),
+    category: clip_(data.category, IDEA_CLAMP_.category),
+    budget: clip_(data.budget, IDEA_CLAMP_.budget),
+    note: clip_(data.note, IDEA_CLAMP_.note),
+    placeId: clip_(data.placeId, IDEA_CLAMP_.id),
+    favorite: data.favorite === true,
+    hidden: false,
+    createdAt: Number(data.createdAt) || 0
+  };
+}
+
+function handleDateRecord_(ss, data, kind) {
+  var id = requireId_(data);
+  var sheet = getSheet_(ss, SHEET_DEFS.dates);
+  var row = findRow_(sheet, id);
+  var old = readRow_(sheet, row, DATES_WIDTH);
+  if (old && isTrue_(old[7])) return { status: "success", deleted: true, id: id };
+  var record = kind === "plan" ? sanitizePlan_(data) : sanitizeIdea_(data);
+  writeRow_(sheet, row, [
+    id, kind, sheetText_(record.title || ""), kind === "plan" ? record.date : "", JSON.stringify(record),
+    old ? old[5] : (record.createdAt || Date.now()), Date.now(), false
+  ]);
+  return { status: "success", id: id };
+}
+
+function handleDeleteDateRecord_(ss, data, kind) {
+  var id = requireId_(data);
+  var sheet = getSheet_(ss, SHEET_DEFS.dates);
+  var row = findRow_(sheet, id);
+  var old = readRow_(sheet, row, DATES_WIDTH);
+  writeRow_(sheet, row, [id, kind, "", "", "", old ? old[5] : Date.now(), Date.now(), true]);
+  return { status: "success", id: id, deletedId: id };
+}
+
 var POST_HANDLERS = {
   memory: handleMemory_,
   delete_memory: handleDeleteMemory_,
@@ -268,7 +361,11 @@ var POST_HANDLERS = {
   delete_place: handleDeletePlace_,
   toggle_place: handleTogglePlace_,
   period: handlePeriod_,
-  task: handleTask_
+  task: handleTask_,
+  date_plan: function (ss, d) { return handleDateRecord_(ss, d, "plan"); },
+  delete_date_plan: function (ss, d) { return handleDeleteDateRecord_(ss, d, "plan"); },
+  date_idea: function (ss, d) { return handleDateRecord_(ss, d, "idea"); },
+  delete_date_idea: function (ss, d) { return handleDeleteDateRecord_(ss, d, "idea"); }
 };
 
 function doPost(e) {
@@ -354,6 +451,31 @@ function readPeriod_(ss) {
   };
 }
 
+var DATES_OUT_KEYS_ = { plan: "datePlans", idea: "dateIdeas" };
+
+/** Chỉ gọi khi đã xác thực. Dòng có DataJson hỏng hoặc Kind lạ bị bỏ qua. */
+function collectDates_(ss, since, out) {
+  readRows_(ss, SHEET_DEFS.dates, DATES_WIDTH).forEach(function (r) {
+    var updatedAt = toMillis_(r[6]);
+    if (updatedAt <= since) return;
+    var key = DATES_OUT_KEYS_[String(r[1])];
+    if (!key) return;
+    if (isTrue_(r[7])) {
+      out.deleted[key].push(String(r[0]));
+      return;
+    }
+    var parsed = null;
+    try {
+      parsed = JSON.parse(String(r[4] || ""));
+    } catch (e) {
+      Logger.log("Bỏ qua DataJson hỏng ở dòng " + String(r[0]));
+      return;
+    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return;
+    out[key].push(Object.assign({}, parsed, { id: String(r[0]), updatedAt: updatedAt }));
+  });
+}
+
 function doGet(e) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var params = (e && e.parameter) || {};
@@ -368,6 +490,11 @@ function doGet(e) {
   collectPlaces_(ss, since, out);
   if (isAuth) {
     out.period = readPeriod_(ss);
+    out.datePlans = [];
+    out.dateIdeas = [];
+    out.deleted.datePlans = [];
+    out.deleted.dateIdeas = [];
+    collectDates_(ss, since, out);
   }
   return json_(out);
 }

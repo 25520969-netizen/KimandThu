@@ -61,6 +61,8 @@ const GEO_MIN_GAP_MS = 1100;
 const ROUTE_CACHE_KEY = "journey_route_cache_v1";
 const TIMELINE_VIEW_KEY = "journey_timeline_view";
 const PERIOD_ALERT_SEEN_KEY = "journey_period_alert_seen_v1";
+// Hẹn hò: true khi backend đã trả datePlans/dateIdeas (đã triển khai bản mới) → mới gửi kế hoạch/ý tưởng
+const DATES_BACKEND_KEY = "journey_dates_backend_v1";
 // Dữ liệu của chat và ghi chú hẹn giờ (đã gỡ): xóa khỏi máy khi khởi động
 const RETIRED_STORAGE_KEYS = ["journey_chat_messages_v1", "journey_notes_v1", "journey_chat_sender_v1", "journey_chat_sender_chosen_v1"];
 const DEFAULT_MEMORY_IDS = ["mem-1", "mem-2", "mem-3"];
@@ -170,6 +172,7 @@ class JourneyApp {
     this.toastTimer = null;
     this.syncCursor = Number(this.loadData(SYNC_CURSOR_KEY, 0)) || 0;
     this.syncEngine = null;
+    this.datesBackendReady = this.loadData(DATES_BACKEND_KEY, false) === true;
     this.isSyncing = false;
     this.pollTimer = null;
     this.lastActivityAt = Date.now();
@@ -3122,7 +3125,8 @@ class JourneyApp {
         onConfirmed: (entry, result) => this.handleWriteConfirmed(entry, result),
         onUnauthorized: () => { if (this.isAuthenticated) this.lockForRejectedPasscode(); },
         onRetry: (entry) => this.handleSyncRetry(entry),
-        onChange: () => {}
+        onChange: () => {},
+        canSend: (entry) => !isDatesOutboxKey(entry.key) || this.datesBackendReady === true
       });
       await this.syncEngine.load();
       await this.purgeRetiredOutbox();
@@ -3152,6 +3156,7 @@ class JourneyApp {
     const queued = new Set(this.syncEngine.keys());
     const orphanMemories = this.memories.filter((m) => m.syncState === "pending" && !queued.has(`memory:${m.id}`));
     const orphanPlaces = this.places.filter((p) => p.syncState === "pending" && !queued.has(`place:${p.id}`));
+    if (this.dates) for (const p of this.dates.orphanPendingPayloads(new Set(this.syncEngine.keys()))) await this.enqueueDirect(p);
     for (const m of orphanMemories) await this.queueMemory(m);
     for (const p of orphanPlaces) await this.sendPlaceToBackend(p);
     this.renderTimeline();
@@ -3277,6 +3282,8 @@ class JourneyApp {
     } else if (p.type === "place" && clear(this.places, p.id)) {
       this.saveData("journey_places_v2", this.places);
       this.renderPlaces();
+    } else if ((p.type === "date_plan" || p.type === "date_idea") && this.dates) {
+      this.dates.markSynced(p.type === "date_plan" ? "plan" : "idea", p.id);
     }
   }
 
@@ -3319,6 +3326,7 @@ class JourneyApp {
     this.mergeMemories(data.memories || [], deleted.memories || []);
     this.mergePlaces(data.places || [], deleted.places || []);
     this.mergePeriod(data.period);
+    await this.applyDatesData(data);
     if (data.since === 0 && this.isAuthenticated) await this.adoptUnsyncedLocal(data);
     if (Number.isFinite(Number(data.serverTime))) {
       this.syncCursor = Math.max(0, Number(data.serverTime) - SYNC_CURSOR_OVERLAP_MS);
@@ -3387,6 +3395,34 @@ class JourneyApp {
     this.period = this.normalizePeriod({ ...this.period, ...serverPeriod });
     this.saveData("journey_period_v1", this.period);
     this.renderPeriodTracker();
+  }
+
+  /**
+   * Hẹn hò: only a backend that returns datePlans/dateIdeas (redeployed) gets date writes (canSend gate).
+   * Uses enqueueDirect, never sendToBackend, so it cannot wait on syncReady while initSync is running.
+   */
+  async applyDatesData(data) {
+    if (data.isAuth !== true || !this.dates) return;
+    const supported = Array.isArray(data.datePlans) && Array.isArray(data.dateIdeas);
+    const becameReady = supported && this.datesBackendReady !== true;
+    if (supported !== (this.datesBackendReady === true)) {
+      this.datesBackendReady = supported;
+      this.saveData(DATES_BACKEND_KEY, supported);
+    }
+    if (!supported) return;
+    this.dates.mergePulled(data);
+    if (data.since === 0) for (const p of this.dates.unsyncedPayloads(data)) await this.enqueueDirect(p);
+    if (becameReady && this.syncEngine) this.syncEngine.flush();
+  }
+
+  /** Puts a payload in the outbox without awaiting syncReady and without flushing. */
+  async enqueueDirect(payload) {
+    if (!this.syncEngine) return;
+    try {
+      await this.syncEngine.enqueue(outboxKey(payload), payload);
+    } catch (e) {
+      console.warn("Không đưa được vào hàng đợi:", e);
+    }
   }
 
   // Sau lần đồng bộ đầy đủ: đẩy lên những mục chỉ có trên máy này (từ bản cũ từng làm rơi dữ liệu)

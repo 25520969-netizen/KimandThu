@@ -176,3 +176,12 @@ test("ideas: rememberShownIdea dedupes and trims", () => {
   assertEqual(rememberShownIdea(["a", "b"], "c", 2), ["b", "c"]);
   assertEqual(IDEA_RECENT_WINDOW, 5);
 });
+
+test("ideas: dateIdeaPayload for own and seed records (M4)", () => {
+  const own = DI_OWN("idea-1", { favorite: true, syncState: "pending", updatedAt: 9, passcode: "correct-horse-battery", hidden: true });
+  const p = dateIdeaPayload(own);
+  assertEqual(p, { type: "date_idea", id: "idea-1", source: "own", title: "T idea-1", category: "an-uong", budget: "",
+    note: "", placeId: "", favorite: true, hidden: false, createdAt: 1000 });
+  const seed = { id: "seed-003", source: "seed", favorite: "yes", hidden: true, updatedAt: 7, syncState: "pending", passcode: "x" };
+  assertEqual(dateIdeaPayload(seed), { type: "date_idea", id: "seed-003", source: "seed", favorite: false, hidden: true });
+});

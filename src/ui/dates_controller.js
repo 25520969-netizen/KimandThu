@@ -1,7 +1,8 @@
 /**
  * Hẹn hò screens: segments, ideas bank, plans, sheets, home card. Local-first: every change is saved to the
- * dates store first, then queued (the sync seam, implemented later). Non-DOM methods work with doc: null.
- * Depends on: date_ideas.js, date_ideas_seed.js, date_plans.js, date_templates.js, route.js, confirmSheet, actionMenu, icon.
+ * dates store first, then queued in the app's outbox. Non-DOM methods work with doc: null.
+ * Depends on: date_ideas.js, date_ideas_seed.js, date_plans.js, date_templates.js, route.js, sync_merge.js,
+ * confirmSheet, actionMenu, icon.
  */
 (function (root) {
   "use strict";
@@ -121,13 +122,78 @@
       return prefix + "-" + this.now().getTime() + "-" + Math.floor(this.random() * ID_RANDOM_RANGE).toString(36);
     }
 
-    /** Sync seam: filled in by the sync milestone. Resolves at once until then. */
+    /** Queues the record's payload in the app's outbox. Resolves at once when the app has no sync (sendToBackend). */
     queueRecord(kind, record) {
-      return Promise.resolve();
+      if (typeof this.app.sendToBackend !== "function") return Promise.resolve();
+      return this.app.sendToBackend(kind === "plan" ? datePlanPayload(record) : dateIdeaPayload(record));
     }
 
     queueDelete(kind, id) {
-      return Promise.resolve();
+      if (typeof this.app.sendToBackend !== "function") return Promise.resolve();
+      return this.app.sendToBackend({ type: kind === "plan" ? "delete_date_plan" : "delete_date_idea", id: id });
+    }
+
+    // ---------- sync: pulled data, confirmations, orphans ----------
+
+    rememberDeletedIds(kind, ids) {
+      const fresh = ids.map(String).filter((id) => !this.deletedIds[kind].includes(id));
+      if (!fresh.length) return;
+      this.deletedIds[kind] = this.deletedIds[kind].concat(fresh);
+      this.store.saveDeletedIds(kind, this.deletedIds[kind]);
+    }
+
+    deltaOptions(kind) {
+      return {
+        pendingIds: this.app.pendingIdsFor(kind === "plan" ? "date_plan" : "date_idea"),
+        tombstones: this.deletedIds[kind].concat(Array.from(this.pendingDeleteIds[kind]))
+      };
+    }
+
+    /** Applies the server's date upserts and tombstones; pending and locally deleted records win. */
+    mergePulled(data) {
+      const deleted = data.deleted || {};
+      const serverDeletedPlans = deleted.datePlans || [];
+      const serverDeletedIdeas = deleted.dateIdeas || [];
+      this.rememberDeletedIds("plan", serverDeletedPlans);
+      this.rememberDeletedIds("idea", serverDeletedIdeas);
+      const plans = applyDelta(this.plans, { upserts: data.datePlans || [], deletedIds: serverDeletedPlans }, this.deltaOptions("plan"));
+      const ideas = applyDelta(this.ideaRecords, { upserts: data.dateIdeas || [], deletedIds: serverDeletedIdeas }, this.deltaOptions("idea"));
+      const plansSaved = plans.changed && this.store.savePlans(plans.items);
+      const ideasSaved = ideas.changed && this.store.saveIdeas(ideas.items);
+      if (plansSaved) this.plans = plans.items;
+      if (ideasSaved) this.ideaRecords = ideas.items;
+      if (!plansSaved && !ideasSaved) return;
+      this.refresh();
+      this.refreshDetail();
+    }
+
+    markSynced(kind, id) {
+      const list = kind === "plan" ? this.plans : this.ideaRecords;
+      const target = list.find((r) => r.id === id);
+      if (!target || !("syncState" in target)) return;
+      const record = Object.assign({}, target);
+      delete record.syncState;
+      const next = list.map((r) => (r === target ? record : r));
+      const saved = kind === "plan" ? this.store.savePlans(next) : this.store.saveIdeas(next);
+      if (!saved) return;
+      if (kind === "plan") this.plans = next;
+      else this.ideaRecords = next;
+      this.refresh();
+    }
+
+    /** Payloads of pending records whose outbox entry was lost (e.g. made before sync existed). */
+    orphanPendingPayloads(queuedKeys) {
+      const orphan = (prefix) => (r) => r.syncState === "pending" && !queuedKeys.has(prefix + r.id);
+      return this.plans.filter(orphan("date_plan:")).map(datePlanPayload)
+        .concat(this.ideaRecords.filter(orphan("date_idea:")).map(dateIdeaPayload));
+    }
+
+    /** After a full pull: payloads of local records the server has never seen. */
+    unsyncedPayloads(data) {
+      const deleted = data.deleted || {};
+      const plans = findUnsyncedLocal(this.plans, data.datePlans || [], deleted.datePlans || [], this.deltaOptions("plan"));
+      const ideas = findUnsyncedLocal(this.ideaRecords, data.dateIdeas || [], deleted.dateIdeas || [], this.deltaOptions("idea"));
+      return plans.map(datePlanPayload).concat(ideas.map(dateIdeaPayload));
     }
 
     commitIdeas(nextRecords, changedRecord) {

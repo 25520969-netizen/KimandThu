@@ -11,7 +11,8 @@
     /**
      * @param {{store: Object, send: function(Object): Promise<Object>, now?: function(): number,
      *   onConfirmed?: function(Object, Object): void, onUnauthorized?: function(): void,
-     *   onChange?: function(): void, onRetry?: function(Object): void}} deps
+     *   onChange?: function(): void, onRetry?: function(Object): void,
+     *   canSend?: function(Object): boolean}} deps  canSend: entries it rejects stay queued, untouched
      */
     constructor(deps) {
       this.store = deps.store;
@@ -21,8 +22,11 @@
       this.onUnauthorized = deps.onUnauthorized || function () {};
       this.onChange = deps.onChange || function () {};
       this.onRetry = deps.onRetry || function () {};
+      this.canSend = deps.canSend || function () { return true; };
       this.entries = new Map();
       this.flushing = false;
+      this.flushPromise = null;
+      this.flushAgain = false;
     }
 
     async load() {
@@ -62,19 +66,43 @@
       await this.flush();
     }
 
-    /** Sends every due entry once, oldest first. Safe to call repeatedly. */
-    async flush() {
-      if (this.flushing) return;
+    /**
+     * Sends every due entry that canSend allows once, oldest first. Safe to call repeatedly.
+     * A call made while a pass is running waits for it and triggers one more pass (BUG-01),
+     * so an entry enqueued or replaced mid-pass is sent before the returned promise settles.
+     * @returns {Promise<void>}
+     */
+    flush() {
+      if (this.flushPromise) {
+        this.flushAgain = true;
+        return this.flushPromise;
+      }
       this.flushing = true;
+      this.flushPromise = this.runPasses();
+      return this.flushPromise;
+    }
+
+    /** Runs passes until no flush() arrived during the last one. @returns {Promise<void>} */
+    async runPasses() {
       try {
-        const due = Array.from(this.entries.values())
-          .filter((e) => !e.nextAttemptAt || e.nextAttemptAt <= this.now())
-          .sort((a, b) => a.createdAt - b.createdAt);
-        for (const entry of due) {
-          await this.attempt(entry);
-        }
+        do {
+          this.flushAgain = false;
+          await this.flushPass();
+        } while (this.flushAgain);
       } finally {
         this.flushing = false;
+        this.flushPromise = null;
+      }
+    }
+
+    /** One pass over the entries that are due now. @returns {Promise<void>} */
+    async flushPass() {
+      const due = Array.from(this.entries.values())
+        .filter((e) => !e.nextAttemptAt || e.nextAttemptAt <= this.now())
+        .filter((e) => this.canSend(e) === true)
+        .sort((a, b) => a.createdAt - b.createdAt);
+      for (const entry of due) {
+        await this.attempt(entry);
       }
     }
 
@@ -85,9 +113,11 @@
       } catch (err) {
         console.warn(`Gửi ${entry.key} thất bại, sẽ thử lại:`, err);
       }
+      const done = result && (result.status === "success" || result.status === "ignored");
+      if (done && this.entries.get(entry.key) !== entry) return; // replaced while sending: the newer write stays queued
       if (result && result.status === "success") {
         await this.remove(entry.key);
-        this.onConfirmed(entry, result);
+        if (!this.entries.has(entry.key)) this.onConfirmed(entry, result);
         return;
       }
       if (result && result.status === "ignored") {

@@ -240,6 +240,18 @@
     return (memories || []).find((m) => m.id === plan.memoryId) || null;
   }
 
+  /** Outbox payload of a plan: a whitelist, never syncState or updatedAt. */
+  function datePlanPayload(plan) {
+    const checklist = Array.isArray(plan.checklist) ? plan.checklist : [];
+    return {
+      type: "date_plan", id: plan.id, title: plan.title, date: plan.date, time: plan.time,
+      placeId: plan.placeId, placeName: plan.placeName,
+      checklist: checklist.map((item) => ({ text: String(item && item.text != null ? item.text : ""), done: !!item && item.done === true })),
+      budget: plan.budget, notes: plan.notes, status: plan.status, ideaId: plan.ideaId, ideaTitle: plan.ideaTitle,
+      memoryId: plan.memoryId, createdAt: plan.createdAt
+    };
+  }
+
   function momentPrefillFromPlan(plan, places) {
     const link = resolvePlanPlace(plan, places);
     const live = link && !link.deleted;
@@ -253,6 +265,7 @@
   }
 
   root.PLAN_STATUSES = PLAN_STATUSES;
+  root.datePlanPayload = datePlanPayload;
   root.PLAN_LIMITS = PLAN_LIMITS;
   root.normalizePlanFields = normalizePlanFields;
   root.missingPlanFields = missingPlanFields;
