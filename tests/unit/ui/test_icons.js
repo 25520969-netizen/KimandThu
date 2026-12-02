@@ -3,7 +3,7 @@
 const REQUIRED_ICONS = ["home", "pin", "drop", "plus", "music", "settings", "lock", "navigation", "check",
   "cloud-pending", "more", "chevron-down", "chevron-right", "eye", "eye-off", "camera", "heart", "close",
   "clock", "alert", "share", "edit", "trash", "locate", "tiktok",
-  "calendar", "star", "shuffle", "x-circle", "coin"];
+  "calendar", "star", "shuffle", "x-circle", "coin", "chevron-left", "gift", "sparkle", "bell"];
 
 test("icon: every required name returns a stroked currentColor svg", () => {
   REQUIRED_ICONS.forEach((name) => {

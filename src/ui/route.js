@@ -1,6 +1,6 @@
 /**
  * Hash routes (spec 3.3): parseRoute(hash) -> route, buildHash(route) -> hash. Pure functions.
- *   ""/unknown -> moments, "#places" -> places/unvisited, "#places/visited", "#be"; anything else (including "#chat") -> moments
+ *   ""/unknown -> moments, "#places" -> places/unvisited, "#places/visited", "#be", "#dates", "#dates/past", "#dates/calendar"; anything else (including "#chat") -> moments
  */
 (function (root) {
   "use strict";
@@ -12,6 +12,7 @@
     const route = { view: "dates", placesFilter: "unvisited", datesTab: "upcoming", ideaCategory: "all" };
     const parts = value.split("/");
     if (parts[1] === "past") route.datesTab = "past";
+    if (parts[1] === "calendar") route.datesTab = "calendar";
     if (parts[1] === "ideas") {
       route.datesTab = "ideas";
       if (IDEA_SLUGS.indexOf(parts[2]) !== -1) route.ideaCategory = parts[2];
@@ -21,6 +22,7 @@
 
   function buildDatesHash(route) {
     if (route.datesTab === "past") return "#dates/past";
+    if (route.datesTab === "calendar") return "#dates/calendar";
     if (route.datesTab !== "ideas") return "#dates";
     const slug = IDEA_SLUGS.indexOf(route.ideaCategory) !== -1 ? "/" + route.ideaCategory : "";
     return "#dates/ideas" + slug;

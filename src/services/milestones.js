@@ -7,6 +7,7 @@
 
   const MS_PER_DAY = 86400000;
   const MILESTONE_STEP_DAYS = 100;
+  const MAX_MILESTONE_YEARS = 200;
 
   function dayNumber(date) {
     return Math.round(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / MS_PER_DAY);
@@ -90,9 +91,59 @@
       .sort((a, b) => a.yearsAgo - b.yearsAgo);
   }
 
+  function isoToDayNumber(iso) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso));
+    return m ? Math.round(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) / MS_PER_DAY) : NaN;
+  }
+
+  function dayNumberToIso(n) {
+    const d = new Date(n * MS_PER_DAY);
+    const pad = (v) => String(v).padStart(2, "0");
+    return d.getUTCFullYear() + "-" + pad(d.getUTCMonth() + 1) + "-" + pad(d.getUTCDate());
+  }
+
+  function yearMilestonesInRange(s, startDay, fromDay, toDay) {
+    const out = [];
+    for (let year = 1; year <= MAX_MILESTONE_YEARS; year += 1) {
+      const day = anniversaryDay(s, year);
+      if (day > toDay) break;
+      if (day >= fromDay && day > startDay) {
+        out.push({ iso: dayNumberToIso(day), kind: "year", count: year, label: "Kỷ niệm " + year + " năm yêu nhau" });
+      }
+    }
+    return out;
+  }
+
+  function dayMilestonesInRange(startDay, fromDay, toDay) {
+    const out = [];
+    const first = Math.max(1, Math.ceil((fromDay - startDay) / MILESTONE_STEP_DAYS));
+    const last = Math.floor((toDay - startDay) / MILESTONE_STEP_DAYS);
+    for (let k = first; k <= last; k += 1) {
+      const count = k * MILESTONE_STEP_DAYS;
+      out.push({ iso: dayNumberToIso(startDay + count), kind: "days", count: count, label: "Tròn " + count + " ngày yêu nhau" });
+    }
+    return out;
+  }
+
+  /**
+   * Yearly anniversaries and 100-day multiples whose local day is inside [fromIso, toIso].
+   * @returns {Array<{iso: string, kind: string, count: number, label: string}>} sorted by day, "year" before "days".
+   */
+  function loveMilestonesInRange(start, fromIso, toIso) {
+    const s = parseLocal(start);
+    const fromDay = isoToDayNumber(fromIso);
+    const toDay = isoToDayNumber(toIso);
+    if (!s || Number.isNaN(fromDay) || Number.isNaN(toDay) || toDay < fromDay) return [];
+    const startDay = dayNumber(s);
+    return yearMilestonesInRange(s, startDay, fromDay, toDay)
+      .concat(dayMilestonesInRange(startDay, fromDay, toDay))
+      .sort((a, b) => (a.iso < b.iso ? -1 : a.iso > b.iso ? 1 : (a.kind === b.kind ? 0 : a.kind === "year" ? -1 : 1)));
+  }
+
   root.daysTogether = daysTogether;
   root.nextMilestone = nextMilestone;
   root.milestoneText = milestoneText;
   root.milestoneProgress = milestoneProgress;
   root.memoriesOnThisDay = memoriesOnThisDay;
+  root.loveMilestonesInRange = loveMilestonesInRange;
 })(typeof window !== "undefined" ? window : this);

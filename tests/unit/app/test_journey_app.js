@@ -266,3 +266,20 @@ asyncTest("applyPulledData: BUG-L1 a gated date upsert whose id the server has s
   assertEqual(jaB02Sent.map((p) => [p.type, p.id, p.title]), [["date_plan", "plan-1", "Mới"]]);
   assertEqual(inst.syncEngine.keys(), []);
 });
+
+test("initDates: the calendar starts next to Hẹn hò and a failure only empties the calendar", () => {
+  const inst = Object.create(JourneyAppClass.prototype);
+  inst.initDates();
+  assertTrue(inst.dates instanceof DatesController, "dates");
+  assertTrue(inst.calendar instanceof CalendarController, "calendar");
+  const Real = globalThis.CalendarController;
+  const broken = Object.create(JourneyAppClass.prototype);
+  globalThis.CalendarController = function () { throw new Error("boom"); };
+  try {
+    broken.initDates();
+  } finally {
+    globalThis.CalendarController = Real;
+  }
+  assertEqual(broken.calendar, null);
+  assertTrue(broken.dates instanceof DatesController, "dates survive");
+});

@@ -662,3 +662,16 @@ asyncTest("DatesController: BUG-02 an edit made during the GET survives the pull
   assertEqual(ctrl.plans[0].syncState, "pending", "still pending");
   await dcB02SendAndConfirm(rig);
 });
+
+test("DatesController: the calendar tab routes, selects and delegates the FAB", () => {
+  const { ctrl, app } = dcController();
+  ctrl.setRoute(parseRoute("#dates/calendar"));
+  assertEqual(ctrl.routeState().datesTab, "calendar");
+  assertEqual(ctrl.fabAction().label, "Lên kế hoạch hẹn");
+  app.calendar = { fabAction: () => ({ label: "X", run() {} }) };
+  assertEqual(ctrl.fabAction().label, "X");
+  ctrl.selectTab("upcoming");
+  assertEqual(ctrl.routeState().datesTab, "upcoming");
+  ctrl.selectTab("calendar");
+  assertEqual(ctrl.routeState().datesTab, "calendar");
+});

@@ -17,7 +17,7 @@
   const MISSING_PLACE_VALUE = "__missing__";
   const ID_RANDOM_RANGE = 1e6;
   const DEFAULT_IDEA_CATEGORY = "an-uong";
-  const DATES_TABS = ["upcoming", "ideas", "past"];
+  const DATES_TABS = ["upcoming", "ideas", "past", "calendar"];
 
   class DatesController {
     /** @param {{app: object, store: object, now?: () => Date, random?: () => number, doc?: Document|null}} deps */
@@ -112,6 +112,7 @@
     }
 
     fabAction() {
+      if (this.route.datesTab === "calendar" && this.app.calendar) return this.app.calendar.fabAction();
       if (this.route.datesTab === "ideas") return { label: "Thêm ý tưởng", run: () => this.openIdeaSheet() };
       return { label: "Lên kế hoạch hẹn", run: () => this.openPlanSheet() };
     }
@@ -462,6 +463,7 @@
       }
       this.renderPlans();
       this.renderIdeas();
+      if (this.route.datesTab === "calendar" && this.app.calendar) this.app.calendar.render();
     }
 
     shouldShowPlansSkeleton() {
@@ -883,7 +885,7 @@
       };
       this.byId("date-modal-title").textContent = edit ? "Sửa buổi hẹn" : "Lên kế hoạch hẹn";
       this.byId("date-title-input").value = base.title || "";
-      this.byId("date-day-input").value = edit ? edit.date : "";
+      this.byId("date-day-input").value = edit ? edit.date : (base.date || "");
       this.byId("date-time-input").value = edit ? edit.time : "";
       this.byId("date-place-select").innerHTML = placeOptionsHtml(places, known ? base.placeId : "", missingName);
       this.byId("date-budget-input").value = edit ? edit.budget : "";
@@ -987,6 +989,7 @@
       const offline = this.doc.defaultView.navigator.onLine === false;
       this.app.showToast(offline ? TOAST_OFFLINE : "Đã lưu buổi hẹn");
       if (this.app.currentView !== "dates") return;
+      if (this.route.datesTab === "calendar") return;
       const target = planBucket(plan, this.todayIso()) === "upcoming" ? "upcoming" : "past";
       if (this.route.datesTab !== target) this.selectTab(target);
       const panel = this.byId("dates-panel-" + target);

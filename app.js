@@ -596,6 +596,7 @@ class JourneyApp {
       if (this.memoryModal && this.memoryModal.open) this.memoryModal.close();
       if (this.placeModal && this.placeModal.open) this.placeModal.close();
       if (this.dates) this.dates.lock();
+      if (this.calendar) this.calendar.lock();
       if (this.currentView === "dates") this.switchView("moments");
     }
 
@@ -604,6 +605,7 @@ class JourneyApp {
       this.renderTimeline();
       this.renderPlaces();
       if (this.dates) this.dates.refresh();
+      if (this.calendar) this.calendar.refresh();
     }
   }
 
@@ -1110,6 +1112,7 @@ class JourneyApp {
       this.renderProfile();
       this.lastCounterDays = null;
       this.updateCounter();
+      if (this.calendar) this.calendar.refresh();
       this.settingsModal.close();
       this.showToast("Đã lưu cài đặt");
     });
@@ -1465,6 +1468,7 @@ class JourneyApp {
     const container = this.timelineContainer;
     container.classList.toggle("is-grid", this.timelineView === "grid");
     this.renderOnThisDay();
+    if (this.calendar) this.calendar.refresh();
     if (this.memories.length === 0) {
       this.renderTimelineEmpty(container);
       return;
@@ -1717,6 +1721,13 @@ class JourneyApp {
     } catch (e) {
       console.error("Không khởi tạo được Hẹn hò:", e);
       this.dates = null;
+    }
+    try {
+      this.calendar = new CalendarController({ app: this, store: createDatesStore(storage) });
+      this.calendar.init();
+    } catch (e) {
+      console.error("Không khởi tạo được Lịch:", e);
+      this.calendar = null;
     }
   }
 

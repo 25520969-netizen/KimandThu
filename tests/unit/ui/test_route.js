@@ -55,3 +55,11 @@ test("route: buildHash ignores the all category and invalid slugs", () => {
   assertEqual(buildHash({ view: "dates", datesTab: "ideas", ideaCategory: "all" }), "#dates/ideas");
   assertEqual(buildHash({ view: "dates", datesTab: "ideas", ideaCategory: "bad" }), "#dates/ideas");
 });
+
+test("route: #dates/calendar round-trips and unknown segments still fall back", () => {
+  assertEqual(parseRoute("#dates/calendar").datesTab, "calendar");
+  assertEqual(parseRoute("#dates/calendar").view, "dates");
+  assertEqual(buildHash({ view: "dates", datesTab: "calendar", ideaCategory: "all" }), "#dates/calendar");
+  assertEqual(buildHash(parseRoute("#dates/calendar")), "#dates/calendar");
+  assertEqual(parseRoute("#dates/xyz").datesTab, "upcoming");
+});

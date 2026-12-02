@@ -3,7 +3,7 @@
  * same-origin files stale-while-revalidate. Backend and map APIs are never cached
  * (they are cross-origin and carry private data).
  */
-const CACHE_VERSION = "7.5";
+const CACHE_VERSION = "7.6";
 const CACHE_NAME = `kimthu-shell-${CACHE_VERSION}`;
 const SHELL_FILES = [
   "./",
@@ -16,6 +16,7 @@ const SHELL_FILES = [
   "src/styles/places.css",
   "src/styles/be.css",
   "src/styles/dates.css",
+  "src/styles/calendar.css",
   "app.js",
   "manifest.json",
   "assets/app-icon.jpg",
@@ -41,6 +42,7 @@ const SHELL_FILES = [
   "src/services/date_ideas_seed.js",
   "src/services/date_ideas.js",
   "src/services/date_plans.js",
+  "src/services/calendar_month.js",
   "src/adapters/outbox_store.js",
   "src/adapters/dates_store.js",
   "src/ui/theme_init.js",
@@ -48,6 +50,7 @@ const SHELL_FILES = [
   "src/ui/petal_canvas.js",
   "src/ui/templates.js",
   "src/ui/date_templates.js",
+  "src/ui/calendar_templates.js",
   "src/ui/cycle_ring.js",
   "src/ui/overlay_stack.js",
   "src/ui/route.js",
@@ -55,6 +58,7 @@ const SHELL_FILES = [
   "src/ui/confirm_sheet.js",
   "src/ui/action_menu.js",
   "src/ui/dates_controller.js",
+  "src/ui/calendar_controller.js",
   "src/ui/app_shell.js",
   "src/ui/register_service_worker.js"
 ];

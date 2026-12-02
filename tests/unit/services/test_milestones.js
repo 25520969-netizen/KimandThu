@@ -56,3 +56,19 @@ test("nextMilestone: anniversary milestone spans from the previous anniversary",
   assertEqual(near.targetDays, 365);
   assertTrue(milestoneProgress(near, 362) > 0.99);
 });
+
+test("loveMilestonesInRange: 100-day multiples and yearly anniversaries inside the range", () => {
+  const start = "2025-04-02T19:00:00";
+  assertEqual(loveMilestonesInRange(start, "2026-11-01", "2026-11-30"),
+    [{ iso: "2026-11-23", kind: "days", count: 600, label: "Tròn 600 ngày yêu nhau" }]);
+  assertEqual(loveMilestonesInRange(start, "2026-04-01", "2026-04-30"),
+    [{ iso: "2026-04-02", kind: "year", count: 1, label: "Kỷ niệm 1 năm yêu nhau" }]);
+  const dec = loveMilestonesInRange(start, "2027-12-01", "2027-12-31");
+  assertEqual(dec.map((x) => [x.iso, x.kind, x.count]), [["2027-12-28", "days", 1000]]);
+});
+
+test("loveMilestonesInRange: nothing before the start and nothing for an invalid start", () => {
+  assertEqual(loveMilestonesInRange("2025-04-02T19:00:00", "2025-01-01", "2025-04-01"), []);
+  assertEqual(loveMilestonesInRange("nope", "2026-11-01", "2026-11-30"), []);
+  assertEqual(loveMilestonesInRange("2025-04-02T19:00:00", "2026-12-01", "2026-11-01"), []);
+});

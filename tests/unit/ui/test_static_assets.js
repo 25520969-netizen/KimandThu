@@ -5,7 +5,7 @@ const swSource = readText("sw.js");
 const appSource = readText("app.js");
 
 const NEW_CSS = ["src/styles/tokens.css", "src/styles/base.css", "src/styles/components.css", "src/styles/shell.css",
-  "src/styles/moments.css", "src/styles/places.css", "src/styles/be.css", "src/styles/dates.css"];
+  "src/styles/moments.css", "src/styles/places.css", "src/styles/be.css", "src/styles/dates.css", "src/styles/calendar.css"];
 
 function localAssets(html) {
   const found = [];
@@ -361,7 +361,8 @@ const EMOJI = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
 
 test("acceptance 6: no emoji inside any <button>", () => {
   const sources = { "index.html": indexHtml, "app.js": appSource, "src/ui/templates.js": readText("src/ui/templates.js"),
-    "src/ui/date_templates.js": readText("src/ui/date_templates.js") };
+    "src/ui/date_templates.js": readText("src/ui/date_templates.js"),
+    "src/ui/calendar_templates.js": readText("src/ui/calendar_templates.js") };
   Object.keys(sources).forEach((name) => {
     (sources[name].match(/<button[^>]*>[\s\S]*?<\/button>/g) || []).forEach((markup) => {
       const text = markup.replace(/<svg[\s\S]*?<\/svg>/g, "").replace(/<[^>]+>/g, "");
@@ -548,10 +549,10 @@ test("dates shell: narrow tab bar shows the short label and never wraps", () => 
   assertTrue(/\.tab__label--short\s*\{\s*display:\s*inline;/.test(narrow), "short label shown below 390 px");
 });
 
-test("dates shell: #view-dates has a tablist with three segments", () => {
+test("dates shell: #view-dates has a tablist with four segments", () => {
   const view = indexHtml.match(/<div id="view-dates"[\s\S]*?<footer/)[0];
   assertTrue(view.includes('role="tablist"'), "tablist");
-  assertEqual((view.match(/data-dates-tab="/g) || []).length, 3);
+  assertEqual((view.match(/data-dates-tab="/g) || []).length, 4);
 });
 
 test("dates shell: VIEW_NAMES in app.js and app_shell.js include dates", () => {
@@ -722,4 +723,78 @@ test("dates: the action menu moves into an open dialog and back to body on close
   const closeStart = source.indexOf("function close()");
   const closeSlice = source.slice(closeStart, source.indexOf("function moveFocus(", closeStart));
   assertTrue(/root\.document\.body\.appendChild\(menu\)/.test(closeSlice), "close moves it back to body");
+});
+
+test("calendar.css: tokens only, no keyframes, 44 px day cells", () => {
+  const css = readText("src/styles/calendar.css");
+  (css.match(/\{[^}]*\}/g) || []).forEach((body) => {
+    assertEqual(/#[0-9a-fA-F]{3,8}\b/.test(body), false, "hex colour in " + body.slice(0, 60));
+    assertEqual(/rgba?\(|hsla?\(/.test(body), false, "rgb/hsl in " + body.slice(0, 60));
+    assertEqual(/--c-[a-z-]+\s*:/.test(body), false, "colour token defined in " + body.slice(0, 60));
+  });
+  assertEqual(css.indexOf("@keyframes"), -1);
+  const day = css.match(/\.cal-day\s*\{[^}]*\}/)[0];
+  assertTrue(day.includes("min-height: 44px"), "44 px cell");
+});
+
+test("calendar.css: .cal and .cal-agenda have the Kẹo Bông card box", () => {
+  const css = readText("src/styles/calendar.css");
+  const block = css.match(/\.cal,\s*\.cal-agenda\s*\{[^}]*\}/)[0];
+  ["border: 1.5px solid var(--c-card-edge)", "border-radius: var(--r-lg)", "background: var(--c-surface)", "box-shadow: var(--e-card)"]
+    .forEach((decl) => assertTrue(block.includes(decl), decl));
+});
+
+test("Lịch shell: four Hẹn hò segments in order, with the calendar panel", () => {
+  const view = indexHtml.match(/<div id="view-dates"[\s\S]*?<footer/)[0];
+  assertTrue(/class="segmented segmented--full dates-tabs"/.test(view), "dates-tabs class");
+  assertEqual((view.match(/data-dates-tab="([a-z]+)"/g) || []).map((x) => x.slice(16, -1)), ["upcoming", "ideas", "past", "calendar"]);
+  const open = view.match(/<div id="dates-panel-calendar"[^>]*>/)[0];
+  assertTrue(open.includes('role="tabpanel"') && open.includes('aria-labelledby="tab-dates-calendar"') && /\shidden>$/.test(open), "panel a11y");
+  const panel = view.slice(view.indexOf(open));
+  ['id="cal-month"', 'id="cal-agenda"', 'id="cal-status"'].forEach((id) => assertTrue(panel.includes(id), id));
+  const status = panel.match(/<p[^>]*id="cal-status"[^>]*>/)[0];
+  assertTrue(status.includes('role="status"') && status.includes("visually-hidden"), "status line");
+});
+
+test("Lịch shell: dates.css 4-segment rule, script and style order", () => {
+  const css = readText("src/styles/dates.css");
+  const rule = css.match(/\.dates-tabs \.segmented__option\s*\{[^}]*\}/)[0];
+  ["flex: 1 1 auto", "padding-inline: var(--s-2)", "white-space: nowrap"].forEach((decl) => assertTrue(rule.includes(decl), decl));
+  const narrow = css.match(/@media \(max-width: 389px\) \{\s*\.dates-tabs \.segmented__option\s*\{[^}]*\}/)[0];
+  assertTrue(narrow.includes("font-size: 0.875rem"), "narrow font size");
+  assertTrue(indexHtml.indexOf("src/styles/calendar.css") > indexHtml.indexOf("src/styles/dates.css"), "calendar.css after dates.css");
+  const order = ["src/services/date_plans.js", "src/services/calendar_month.js", "src/ui/date_templates.js",
+    "src/ui/calendar_templates.js", "src/ui/dates_controller.js", "src/ui/calendar_controller.js", "src/ui/app_shell.js"].map((f) => indexHtml.indexOf(f));
+  order.forEach((at, i) => { assertTrue(at !== -1, "script " + i); if (i) assertTrue(at > order[i - 1], "script order " + i); });
+  assertTrue(indexHtml.indexOf("src/services/milestones.js") < indexHtml.indexOf("src/services/calendar_month.js"), "milestones first");
+});
+
+test("Lịch shell: DatesController prefills the date and stays on Lịch after a save", () => {
+  const source = readText("src/ui/dates_controller.js");
+  assertTrue(/edit \? edit\.date : \(base\.date \|\| ""\)/.test(source), "date prefill");
+  const saved = source.slice(source.indexOf("afterPlanSaved(plan, created) {"));
+  const stay = saved.indexOf('this.route.datesTab === "calendar"');
+  assertTrue(stay !== -1 && stay < saved.indexOf("selectTab(target)"), "calendar check before selectTab");
+});
+
+test("Lịch wiring: applyAuthMode locks and refreshes the calendar, initDates builds it after Hẹn hò", () => {
+  const auth = appSource.slice(appSource.indexOf("applyAuthMode() {"), appSource.indexOf("autoGrow(textarea)"));
+  assertTrue(auth.indexOf("this.calendar.lock()") !== -1, "lock in the guest branch");
+  assertTrue(auth.indexOf("this.calendar.refresh()") > auth.indexOf("this.dates.refresh()"), "refresh after dates");
+  const init = appSource.slice(appSource.indexOf("initDates() {"), appSource.indexOf("initPlaces() {"));
+  assertTrue(init.indexOf("new CalendarController(") > init.indexOf("new DatesController("), "order");
+  assertEqual((init.match(/console\.error\(/g) || []).length, 2, "one logged catch per controller");
+});
+
+test("Lịch BUG-01: renderTimeline refreshes the calendar", () => {
+  const from = appSource.indexOf("renderTimeline() {");
+  const timeline = appSource.slice(from, appSource.indexOf("if (this.memories.length === 0)", from));
+  assertTrue(timeline.indexOf("this.calendar.refresh()") !== -1, "renderTimeline refreshes Lịch");
+});
+
+test("Lịch BUG-01: the settings save refreshes the calendar", () => {
+  const from = appSource.indexOf("this.config.startDate = dateVal");
+  assertTrue(from !== -1, "settings handler found");
+  const settings = appSource.slice(from, appSource.indexOf('this.showToast("Đã lưu cài đặt")', from));
+  assertTrue(settings.indexOf("this.calendar.refresh()") !== -1, "settings save refreshes Lịch");
 });
