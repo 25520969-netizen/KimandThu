@@ -31,3 +31,10 @@ test("icon: size sets width and height; unknown name throws", () => {
   assertTrue(icon("plus", { size: 18 }).indexOf('width="18" height="18"') !== -1);
   assertThrows(() => icon("nope"));
 });
+
+test("icon: chat is a decorative stroke glyph", () => {
+  const svg = icon("chat");
+  assertTrue(svg.indexOf("<svg") === 0, "starts with svg");
+  assertTrue(svg.indexOf('stroke-width="1.75"') !== -1, "stroke width");
+  assertTrue(svg.indexOf('aria-hidden="true"') !== -1, "decorative");
+});

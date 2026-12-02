@@ -6,7 +6,7 @@
   "use strict";
 
   const STICKY_PILL_ID = "sticky-counter-pill";
-  const VIEW_NAMES = ["moments", "places", "dates", "be", "wishes"];
+  const VIEW_NAMES = ["moments", "places", "dates", "be", "wishes", "questions"];
   const SCROLLED_THRESHOLD_PX = 4;
   const LARGE_TEXT_ROOT_PX = 20.8;
   const FAB_SCROLL_THRESHOLD_PX = 8;
@@ -60,7 +60,7 @@
           return;
         }
         fab.setAttribute("aria-label", view === "places" ? "Thêm địa điểm" : "Thêm khoảnh khắc");
-        fab.hidden = view === "be";
+        fab.hidden = view === "be" || view === "questions";
       };
       this.doc.addEventListener("journey:viewchange", (event) => updateFab(event.detail && event.detail.view));
       this.doc.addEventListener("journey:datestab", () => {
@@ -80,9 +80,10 @@
       this.doc.addEventListener("journey:viewchange", (event) => {
         const view = event.detail && event.detail.view;
         const tabView = view === "wishes" ? "dates" : view;
+        const activeTab = view === "questions" ? "dates" : tabView;
         VIEW_NAMES.forEach((name) => this.doc.body.classList.toggle("view-" + name, name === view));
         this.doc.querySelectorAll(".tab[data-view]").forEach((tab) => {
-          const isActive = tab.dataset.view === tabView;
+          const isActive = tab.dataset.view === activeTab;
           tab.setAttribute("aria-current", isActive ? "page" : "false");
         });
       });

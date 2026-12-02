@@ -6,7 +6,7 @@ const appSource = readText("app.js");
 
 const NEW_CSS = ["src/styles/tokens.css", "src/styles/base.css", "src/styles/components.css", "src/styles/shell.css",
   "src/styles/moments.css", "src/styles/places.css", "src/styles/be.css", "src/styles/dates.css", "src/styles/calendar.css",
-  "src/styles/wishes.css"];
+  "src/styles/wishes.css", "src/styles/questions.css"];
 
 function localAssets(html) {
   const found = [];
@@ -364,7 +364,8 @@ test("acceptance 6: no emoji inside any <button>", () => {
   const sources = { "index.html": indexHtml, "app.js": appSource, "src/ui/templates.js": readText("src/ui/templates.js"),
     "src/ui/date_templates.js": readText("src/ui/date_templates.js"),
     "src/ui/calendar_templates.js": readText("src/ui/calendar_templates.js"),
-    "src/ui/wish_templates.js": readText("src/ui/wish_templates.js") };
+    "src/ui/wish_templates.js": readText("src/ui/wish_templates.js"),
+    "src/ui/question_templates.js": readText("src/ui/question_templates.js") };
   Object.keys(sources).forEach((name) => {
     (sources[name].match(/<button[^>]*>[\s\S]*?<\/button>/g) || []).forEach((markup) => {
       const text = markup.replace(/<svg[\s\S]*?<\/svg>/g, "").replace(/<[^>]+>/g, "");
@@ -950,4 +951,81 @@ test("wishes M2: the done sheet, Moment refresh, plan sheet hook and Place menu"
   assertTrue(menu.indexOf("wishPrefillFromPlace(place)") !== -1, "prefill from the Place");
   const submitWish = wishesSource.slice(wishesSource.indexOf("submitWishForm() {"), wishesSource.indexOf("revealSaved(record) {"));
   assertTrue(submitWish.indexOf('label: "Xem"') !== -1 && submitWish.indexOf('switchView("wishes")') !== -1, "Xem action");
+});
+
+test("questions.css: tokens only, no keyframes or transitions, Kẹo Bông card box", () => {
+  const css = readText("src/styles/questions.css");
+  (css.match(/\{[^}]*\}/g) || []).forEach((body) => {
+    assertEqual(/#[0-9a-fA-F]{3,8}\b/.test(body), false, "hex colour in " + body.slice(0, 60));
+    assertEqual(/rgba?\(|hsla?\(/.test(body), false, "rgb/hsl in " + body.slice(0, 60));
+    assertEqual(/--c-[a-z-]+\s*:/.test(body), false, "colour token defined in " + body.slice(0, 60));
+  });
+  assertEqual(css.indexOf("@keyframes"), -1);
+  assertEqual(css.indexOf("transition"), -1);
+  const card = css.match(/\.q-card\s*\{[^}]*\}/)[0];
+  ["border: 1.5px solid var(--c-card-edge)", "border-radius: var(--r-lg)", "background: var(--c-surface)", "box-shadow: var(--e-card)"]
+    .forEach((decl) => assertTrue(card.indexOf(decl) !== -1, decl));
+});
+
+test("questions shell: #view-questions sits between #view-be and #view-wishes with its parts", () => {
+  const be = indexHtml.indexOf('id="view-be"');
+  const start = indexHtml.indexOf('<div id="view-questions" class="app-view" role="region" aria-label="Trang hỏi nhau" hidden>');
+  const wishes = indexHtml.indexOf('id="view-wishes"');
+  assertTrue(be !== -1 && start > be && wishes > start, "order");
+  const view = indexHtml.slice(start, wishes);
+  ["id=\"questions-back-btn\"", "id=\"questions-me\"", "id=\"questions-panel-today\"", "id=\"questions-panel-history\""]
+    .forEach((s) => assertTrue(view.includes(s), s));
+  const tabs = view.match(/data-questions-tab="([a-z]+)"/g) || [];
+  assertEqual([tabs[0], tabs[tabs.length - 1]], ['data-questions-tab="today"', 'data-questions-tab="history"']);
+});
+
+test("questions shell: Hẹn hò title row holds both buttons before the segments", () => {
+  const view = indexHtml.match(/<div id="view-dates"[\s\S]*?<footer/)[0];
+  const links = view.indexOf('<div class="dates-head__links">');
+  const wishes = view.indexOf('id="open-wishes-btn"');
+  const questions = view.indexOf('id="open-questions-btn"');
+  const firstTab = view.indexOf("data-dates-tab");
+  assertTrue(links !== -1 && wishes > links && questions > wishes && firstTab > questions, "order");
+  assertTrue(/id="open-questions-btn"[^>]*>(?:(?!<\/button>)[\s\S])*Hỏi nhau<\/button>/.test(view), "button text");
+});
+
+test("questions shell: app_shell keeps the Hẹn hò tab, hides the FAB and knows the view", () => {
+  const shell = readText("src/ui/app_shell.js");
+  assertTrue(/VIEW_NAMES = \[[^\]]*"questions"/.test(shell), "VIEW_NAMES");
+  assertTrue(shell.includes('view === "questions" ? "dates" : tabView'), "tab highlight");
+  assertTrue(shell.includes('fab.hidden = view === "be" || view === "questions"'), "no FAB");
+});
+
+test("questions shell: stylesheet, scripts and precache are registered in order", () => {
+  assertTrue(indexHtml.indexOf("src/styles/questions.css") > indexHtml.indexOf("src/styles/wishes.css"), "css after wishes.css");
+  const at = (name) => indexHtml.indexOf(name);
+  const chain = [["src/services/wishes.js", "src/services/question_seed.js"], ["src/services/question_seed.js", "src/services/couple_questions.js"],
+    ["src/services/calendar_month.js", "src/services/couple_questions.js"], ["src/ui/wish_templates.js", "src/ui/question_templates.js"],
+    ["src/ui/wishes_controller.js", "src/ui/questions_controller.js"], ["src/ui/questions_controller.js", "src/ui/app_shell.js"]];
+  chain.forEach((pair) => assertTrue(at(pair[0]) !== -1 && at(pair[0]) < at(pair[1]), pair.join(" < ")));
+  ["src/styles/questions.css", "src/services/question_seed.js", "src/services/couple_questions.js", "src/ui/question_templates.js",
+    "src/ui/questions_controller.js"].forEach((file) => assertTrue(swSource.indexOf('"' + file + '"') !== -1, file + " precached"));
+});
+
+test("questions wiring: constructor, VIEW_NAMES, auth mode, applyView, routes and settings", () => {
+  const start = appSource.indexOf("    this.initDOM();");
+  const ctor = appSource.slice(start, appSource.indexOf("this.syncReady = this.initSync();", start));
+  assertTrue(ctor.indexOf("this.initQuestions()") > ctor.indexOf("this.initWishes()"), "after initWishes");
+  assertTrue(ctor.indexOf("this.initQuestions()") < ctor.indexOf("this.initPlaces()"), "before initPlaces");
+  assertTrue(/const VIEW_NAMES = \[[^\]]*"questions"/.test(appSource), "VIEW_NAMES");
+  const auth = appSource.slice(appSource.indexOf("applyAuthMode() {"), appSource.indexOf("autoGrow(textarea)"));
+  assertTrue(auth.indexOf("this.questions.lock()") !== -1, "lock");
+  assertTrue(auth.indexOf('this.currentView === "questions"') !== -1, "guest leaves questions");
+  assertTrue(auth.indexOf("this.questions.refresh()") > auth.indexOf("this.wishes.refresh()"), "refresh after wishes");
+  const from = appSource.indexOf("applyView(viewName, updateHistory");
+  const view = appSource.slice(from, appSource.indexOf("/** Marks the places filter tab", from));
+  const guard = view.split("\n").find((line) => line.indexOf("!this.isAuthenticated") !== -1);
+  assertTrue(guard.indexOf('viewName === "questions"') !== -1, "auth guard");
+  ["questions: this.viewQuestions", "this.questions.show()", "this.questions.routeState()"].forEach((s) => assertTrue(view.indexOf(s) !== -1, s));
+  const places = appSource.slice(appSource.indexOf("initPlaces() {"), appSource.indexOf("placeFormSnapshot() {"));
+  assertEqual(places.split("this.questions.setRoute(").length - 1, 2, "setRoute twice");
+  const settingsFrom = appSource.indexOf("this.config.startDate = dateVal");
+  const settings = appSource.slice(settingsFrom, appSource.indexOf('this.showToast("Đã lưu cài đặt")', settingsFrom));
+  assertTrue(settings.indexOf("this.questions.refresh()") !== -1, "settings save refreshes Hỏi nhau");
+  assertTrue(appSource.indexOf("initQuestions() {") < appSource.indexOf("initWishes() {"), "initQuestions above initWishes");
 });

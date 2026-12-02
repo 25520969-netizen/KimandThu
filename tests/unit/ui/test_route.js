@@ -72,3 +72,12 @@ test("route: #wishes and #wishes/done parse and round-trip", () => {
   assertEqual(buildHash({ view: "wishes", wishesTab: "done" }), "#wishes/done");
   ["#wishes", "#wishes/done"].forEach((h) => assertEqual(buildHash(parseRoute(h)), h));
 });
+
+test("route: #questions and #questions/history parse and round-trip", () => {
+  assertEqual(parseRoute("#questions"), { view: "questions", placesFilter: "unvisited", questionsTab: "today" });
+  assertEqual(parseRoute("#questions/history").questionsTab, "history");
+  assertEqual(parseRoute("#questions/xyz").questionsTab, "today");
+  assertEqual(parseRoute("#questionsx"), { view: "moments", placesFilter: "unvisited" });
+  assertEqual(buildHash({ view: "questions", questionsTab: "history" }), "#questions/history");
+  ["#questions", "#questions/history"].forEach((h) => assertEqual(buildHash(parseRoute(h)), h));
+});

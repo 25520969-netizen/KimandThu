@@ -3,7 +3,7 @@
  * same-origin files stale-while-revalidate. Backend and map APIs are never cached
  * (they are cross-origin and carry private data).
  */
-const CACHE_VERSION = "8.1";
+const CACHE_VERSION = "8.2";
 const CACHE_NAME = `kimthu-shell-${CACHE_VERSION}`;
 const SHELL_FILES = [
   "./",
@@ -18,6 +18,7 @@ const SHELL_FILES = [
   "src/styles/dates.css",
   "src/styles/calendar.css",
   "src/styles/wishes.css",
+  "src/styles/questions.css",
   "app.js",
   "manifest.json",
   "assets/app-icon.jpg",
@@ -46,6 +47,8 @@ const SHELL_FILES = [
   "src/services/calendar_month.js",
   "src/services/special_days.js",
   "src/services/wishes.js",
+  "src/services/question_seed.js",
+  "src/services/couple_questions.js",
   "src/adapters/outbox_store.js",
   "src/adapters/dates_store.js",
   "src/ui/theme_init.js",
@@ -55,6 +58,7 @@ const SHELL_FILES = [
   "src/ui/date_templates.js",
   "src/ui/calendar_templates.js",
   "src/ui/wish_templates.js",
+  "src/ui/question_templates.js",
   "src/ui/cycle_ring.js",
   "src/ui/overlay_stack.js",
   "src/ui/route.js",
@@ -64,6 +68,7 @@ const SHELL_FILES = [
   "src/ui/dates_controller.js",
   "src/ui/calendar_controller.js",
   "src/ui/wishes_controller.js",
+  "src/ui/questions_controller.js",
   "src/ui/app_shell.js",
   "src/ui/register_service_worker.js"
 ];

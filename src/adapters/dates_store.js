@@ -16,7 +16,9 @@
     specialDays: "journey_special_days_v1",
     deletedSpecialDays: "journey_deleted_special_day_ids",
     wishes: "journey_wishes_v1",
-    deletedWishes: "journey_deleted_wish_ids"
+    deletedWishes: "journey_deleted_wish_ids",
+    answers: "journey_answers_v1",
+    questionMe: "journey_question_me_v1"
   };
   const BACKUP_SUFFIX = "_unreadable";
 
@@ -123,6 +125,22 @@
       return saveValue(deletedKey(kind), Array.from(new Set(ids)));
     }
 
+    /** Who uses this phone: "one", "two" or "" (never chosen, unreadable or any other value). Never synced. */
+    function loadQuestionMe() {
+      const raw = readRaw(DATES_STORAGE_KEYS.questionMe);
+      if (!raw) return "";
+      try {
+        const parsed = JSON.parse(raw);
+        return parsed === "one" || parsed === "two" ? parsed : "";
+      } catch (err) {
+        return "";
+      }
+    }
+
+    function saveQuestionMe(who) {
+      return saveValue(DATES_STORAGE_KEYS.questionMe, who === "one" || who === "two" ? who : "");
+    }
+
     return {
       loadPlans: () => loadList(DATES_STORAGE_KEYS.plans),
       savePlans: (items) => saveValue(DATES_STORAGE_KEYS.plans, items),
@@ -132,6 +150,10 @@
       saveSpecialDays: (items) => saveValue(DATES_STORAGE_KEYS.specialDays, items),
       loadWishes: () => loadList(DATES_STORAGE_KEYS.wishes),
       saveWishes: (items) => saveValue(DATES_STORAGE_KEYS.wishes, items),
+      loadAnswers: () => loadList(DATES_STORAGE_KEYS.answers),
+      saveAnswers: (items) => saveValue(DATES_STORAGE_KEYS.answers, items),
+      loadQuestionMe: loadQuestionMe,
+      saveQuestionMe: saveQuestionMe,
       loadDeletedIds: loadDeletedIds,
       saveDeletedIds: saveDeletedIds
     };

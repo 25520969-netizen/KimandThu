@@ -567,3 +567,18 @@ test("initSync gate also uses isWishOutboxKey; applyPulledData calls applyWishes
   const days = pSlice.indexOf("await this.applySpecialDaysData(data);");
   assertTrue(days > 0 && pSlice.indexOf("await this.applyWishesData(data);") > days, "order");
 });
+
+test("initQuestions builds the controller and survives a failing constructor", () => {
+  const inst = Object.create(JourneyAppClass.prototype);
+  inst.config = { partnerOne: "An", partnerTwo: "Bình" };
+  inst.initQuestions();
+  assertTrue(inst.questions instanceof QuestionsController, "controller built");
+  const original = globalThis.QuestionsController;
+  globalThis.QuestionsController = function BrokenQuestions() { throw new Error("boom"); };
+  try {
+    inst.initQuestions();
+    assertEqual(inst.questions, null);
+  } finally {
+    globalThis.QuestionsController = original;
+  }
+});

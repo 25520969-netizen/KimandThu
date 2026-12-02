@@ -169,3 +169,41 @@ test("dates store: unreadable wishes are backed up before the next save", () => 
   assertTrue(store.saveWishes([{ id: "n1" }]), "save");
   assertEqual(storage.data.journey_wishes_v1_unreadable, JSON.stringify("not an array"));
 });
+
+test("dates store: answers round trip keeps syncState", () => {
+  const storage = dtFakeStorage();
+  const store = createDatesStore(storage);
+  assertEqual(store.loadAnswers(), { items: [], error: false });
+  const answer = { id: "ans-daily-2026-12-19-one", deck: "daily", day: "2026-12-19", questionId: "q-002", who: "one", text: "x", choice: "", createdAt: 1, updatedAt: 1, syncState: "pending" };
+  assertEqual(store.saveAnswers([answer]), true);
+  assertEqual(createDatesStore(storage).loadAnswers(), { items: [answer], error: false });
+  assertTrue("journey_answers_v1" in storage.data, "key");
+  ["journey_date_plans_v1", "journey_date_ideas_v1", "journey_special_days_v1", "journey_wishes_v1"].forEach((key) => {
+    assertTrue(!(key in storage.data), key + " stays absent");
+  });
+});
+
+test("dates store: unreadable answers are backed up before an overwrite", () => {
+  const storage = dtFakeStorage();
+  storage.data.journey_answers_v1 = '{"not":"a list"}';
+  const store = createDatesStore(storage);
+  assertEqual(store.loadAnswers(), { items: [], error: true });
+  assertEqual(store.saveAnswers([]), true);
+  assertEqual(storage.data.journey_answers_v1_unreadable, '{"not":"a list"}');
+});
+
+test("dates store: the person on this phone is stored as a JSON string", () => {
+  const storage = dtFakeStorage();
+  const store = createDatesStore(storage);
+  assertEqual(store.loadQuestionMe(), "");
+  assertEqual(store.saveQuestionMe("two"), true);
+  assertEqual(storage.data.journey_question_me_v1, '"two"');
+  assertEqual(store.loadQuestionMe(), "two");
+  storage.data.journey_question_me_v1 = '"three"';
+  assertEqual(store.loadQuestionMe(), "");
+  storage.data.journey_question_me_v1 = "{bad";
+  assertEqual(store.loadQuestionMe(), "");
+  store.saveQuestionMe("one");
+  store.saveQuestionMe("x");
+  assertEqual(store.loadQuestionMe(), "");
+});

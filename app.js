@@ -52,7 +52,7 @@ const ROLL_UP_FROM_DAYS = 30;
 const TOAST_DEFAULT_MS = 4000;
 const TOAST_ACTION_MS = 5000;
 const DIALOG_PRIORITY = { periodAlert: 2, other: 3 };
-const VIEW_NAMES = ["moments", "places", "dates", "be", "wishes"];
+const VIEW_NAMES = ["moments", "places", "dates", "be", "wishes", "questions"];
 const SYNC_CURSOR_KEY = "journey_sync_cursor_v2";
 const SYNC_CURSOR_OVERLAP_MS = 5000;
 const POST_TIMEOUT_MS = 60000;
@@ -193,6 +193,7 @@ class JourneyApp {
     this.initPhotoUpload();
     this.initDates();
     this.initWishes();
+    this.initQuestions();
     this.initPlaces();
     this.initTimelineViewToggle();
     this.startLiveCounter();
@@ -371,6 +372,7 @@ class JourneyApp {
     this.viewPlaces = document.getElementById("view-places");
     this.viewDates = document.getElementById("view-dates");
     this.viewWishes = document.getElementById("view-wishes");
+    this.viewQuestions = document.getElementById("view-questions");
     this.viewBe = document.getElementById("view-be");
     this.navLogoBtn = document.getElementById("nav-logo-btn");
     this.currentView = "moments";
@@ -606,7 +608,8 @@ class JourneyApp {
       if (this.dates) this.dates.lock();
       if (this.calendar) this.calendar.lock();
       if (this.wishes) this.wishes.lock();
-      if (this.currentView === "dates" || this.currentView === "wishes") this.switchView("moments");
+      if (this.questions) this.questions.lock();
+      if (this.currentView === "dates" || this.currentView === "wishes" || this.currentView === "questions") this.switchView("moments");
     }
 
     // Nút xóa được chọn lúc render nên phải vẽ lại khi trạng thái khóa/mở thay đổi (BUG-09)
@@ -616,6 +619,7 @@ class JourneyApp {
       if (this.dates) this.dates.refresh();
       if (this.calendar) this.calendar.refresh();
       if (this.wishes) this.wishes.refresh();
+      if (this.questions) this.questions.refresh();
     }
   }
 
@@ -1123,6 +1127,7 @@ class JourneyApp {
       this.lastCounterDays = null;
       this.updateCounter();
       if (this.calendar) this.calendar.refresh();
+      if (this.questions) this.questions.refresh();
       this.settingsModal.close();
       this.showToast("Đã lưu cài đặt");
     });
@@ -1722,6 +1727,19 @@ class JourneyApp {
   // ==========================================
   // NHỮNG NƠI MUỐN ĐI CÙNG EM (PLACES WISHLIST)
   // ==========================================
+  /** Hỏi nhau: a failure here must never stop the rest of the app, so it is caught and the view falls back to Hẹn hò. */
+  initQuestions() {
+    let storage = null;
+    try { storage = window.localStorage; } catch (e) { storage = null; }
+    try {
+      this.questions = new QuestionsController({ app: this, store: createDatesStore(storage) });
+      this.questions.init();
+    } catch (e) {
+      console.error("Không khởi tạo được Hỏi nhau:", e);
+      this.questions = null;
+    }
+  }
+
   /** Ước mơ chung: a failure here must never stop the rest of the app, so it is caught and the view falls back to Hẹn hò. */
   initWishes() {
     let storage = null;
@@ -1950,6 +1968,7 @@ class JourneyApp {
       }
       if (route.view === "dates" && this.dates) this.dates.setRoute(route);
       if (route.view === "wishes" && this.wishes) this.wishes.setRoute(route);
+      if (route.view === "questions" && this.questions) this.questions.setRoute(route);
       this.switchView(route.view, false);
     });
 
@@ -1958,6 +1977,7 @@ class JourneyApp {
     this.placesFilter = initialRoute.placesFilter;
     if (initialRoute.view === "dates" && this.dates) this.dates.setRoute(initialRoute);
     if (initialRoute.view === "wishes" && this.wishes) this.wishes.setRoute(initialRoute);
+    if (initialRoute.view === "questions" && this.questions) this.questions.setRoute(initialRoute);
     this.switchView(initialRoute.view, false);
 
     // 8. Nút Kiểm tra xem nơi đang đứng đã từng đi đến chưa
@@ -2091,12 +2111,13 @@ class JourneyApp {
   }
 
   applyView(viewName, updateHistory, opts = {}) {
-    if ((viewName === "be" || viewName === "dates" || viewName === "wishes") && !this.isAuthenticated) {
+    if ((viewName === "be" || viewName === "dates" || viewName === "wishes" || viewName === "questions") && !this.isAuthenticated) {
       this.openAuthModal();
       viewName = "moments";
     }
     if (!VIEW_NAMES.includes(viewName)) viewName = "moments";
     if (viewName === "wishes" && !this.wishes) viewName = "dates";
+    if (viewName === "questions" && !this.questions) viewName = "dates";
     this.viewScroll = this.viewScroll || {};
     if (this.currentView) this.viewScroll[this.currentView] = window.scrollY || 0;
     this.currentView = viewName;
@@ -2104,7 +2125,7 @@ class JourneyApp {
     const datesTab = this.dates ? this.dates.routeState().datesTab : "upcoming";
     document.dispatchEvent(new CustomEvent("journey:viewchange", { detail: { view: viewName, datesTab } }));
 
-    const views = { moments: this.viewMoments, places: this.viewPlaces, dates: this.viewDates, be: this.viewBe, wishes: this.viewWishes };
+    const views = { moments: this.viewMoments, places: this.viewPlaces, dates: this.viewDates, be: this.viewBe, wishes: this.viewWishes, questions: this.viewQuestions };
     VIEW_NAMES.forEach((name) => { if (views[name]) views[name].hidden = name !== viewName; });
 
     if (viewName === "places") {
@@ -2115,6 +2136,8 @@ class JourneyApp {
       this.dates.show();
     } else if (viewName === "wishes" && this.wishes) {
       this.wishes.show();
+    } else if (viewName === "questions" && this.questions) {
+      this.questions.show();
     } else if (viewName === "moments" && window.appShell) {
       window.appShell.observeMonthLabels(this.timelineContainer);
     } else if (viewName === "be") {
@@ -2126,7 +2149,8 @@ class JourneyApp {
     if (updateHistory) {
       const hash = buildHash(Object.assign({ view: viewName, placesFilter: this.placesFilter },
         viewName === "dates" && this.dates ? this.dates.routeState() : {},
-        viewName === "wishes" && this.wishes ? this.wishes.routeState() : {}));
+        viewName === "wishes" && this.wishes ? this.wishes.routeState() : {},
+        viewName === "questions" && this.questions ? this.questions.routeState() : {}));
       const url = hash || window.location.pathname + window.location.search;
       window.history.pushState({ view: viewName }, "", url);
     }
